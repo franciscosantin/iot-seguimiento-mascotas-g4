@@ -27,6 +27,10 @@ describe('PetsService', () => {
     findLinkedByUser: vi.fn(),
     findAllLinked: vi.fn(),
     setDevice: vi.fn(),
+    listByUser: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
   };
   const service = new PetsService(repository as unknown as PetsRepository);
 
@@ -44,6 +48,172 @@ describe('PetsService', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+  });
+
+  describe('list', () => {
+    it('pide al repositorio la página de las mascotas del usuario', async () => {
+      repository.listByUser.mockResolvedValue({ items: [], total: 0 });
+
+      await service.list('user-1', { page: 3, limit: 10 });
+
+      expect(repository.listByUser).toHaveBeenCalledWith('user-1', 20, 10);
+    });
+
+    it('devuelve los Pet de la API y el meta de paginación', async () => {
+      repository.listByUser.mockResolvedValue({
+        items: [buildPet({ id: 'pet-1' }), buildPet({ id: 'pet-2' })],
+        total: 12,
+      });
+
+      const page = await service.list('user-1', { page: 1, limit: 2 });
+
+      expect(page.meta).toEqual({ page: 1, limit: 2, total: 12 });
+      expect(page.data.map((pet) => pet.id)).toEqual(['pet-1', 'pet-2']);
+      expect(page.data[0]).not.toHaveProperty('userId');
+    });
+  });
+
+  describe('create', () => {
+    it('crea la mascota para el usuario, con los opcionales ausentes en null', async () => {
+      repository.create.mockResolvedValue(buildPet());
+
+      const response = await service.create('user-1', {
+        name: 'Michi',
+        species: 'cat',
+      });
+
+      expect(repository.create).toHaveBeenCalledWith('user-1', {
+        name: 'Michi',
+        species: 'cat',
+        breed: null,
+        birthDate: null,
+        photoUrl: null,
+      });
+      expect(response).toMatchObject({ id: 'pet-1', deviceId: null });
+    });
+
+    it.each([
+      ['2020-05-17', '2020-05-17T00:00:00.000Z'],
+      ['2020-05-17T23:30:00-03:00', '2020-05-17T00:00:00.000Z'],
+      ['2020-05-17T01:00:00+09:00', '2020-05-17T00:00:00.000Z'],
+    ])('guarda birthDate %s como el día escrito por el cliente', async (sent, stored) => {
+      repository.create.mockResolvedValue(buildPet());
+
+      await service.create('user-1', {
+        name: 'Michi',
+        species: 'cat',
+        birthDate: sent,
+      });
+
+      expect(repository.create).toHaveBeenCalledWith(
+        'user-1',
+        expect.objectContaining({ birthDate: new Date(stored) }),
+      );
+    });
+  });
+
+  describe('getOne', () => {
+    it('devuelve el Pet de la API', async () => {
+      repository.findOwned.mockResolvedValue(buildPet());
+
+      const response = await service.getOne('user-1', 'pet-1');
+
+      expect(response.id).toBe('pet-1');
+      expect(response).not.toHaveProperty('userId');
+    });
+
+    it('lanza 404 PET_NOT_FOUND si no es del usuario', async () => {
+      repository.findOwned.mockResolvedValue(null);
+
+      await expectProblem(
+        service.getOne('user-2', 'pet-1'),
+        404,
+        'PET_NOT_FOUND',
+      );
+    });
+  });
+
+  describe('update', () => {
+    it('pasa al repositorio solo los campos enviados', async () => {
+      repository.update.mockResolvedValue(buildPet({ name: 'Michi II' }));
+
+      const response = await service.update('user-1', 'pet-1', {
+        name: 'Michi II',
+      });
+
+      expect(repository.update).toHaveBeenCalledWith('user-1', 'pet-1', {
+        name: 'Michi II',
+        species: undefined,
+        breed: undefined,
+        birthDate: undefined,
+        photoUrl: undefined,
+      });
+      expect(response.name).toBe('Michi II');
+    });
+
+    it('borra un campo opcional cuando llega en null', async () => {
+      repository.update.mockResolvedValue(buildPet());
+
+      await service.update('user-1', 'pet-1', {
+        breed: null,
+        birthDate: null,
+        photoUrl: null,
+      });
+
+      expect(repository.update).toHaveBeenCalledWith(
+        'user-1',
+        'pet-1',
+        expect.objectContaining({
+          breed: null,
+          birthDate: null,
+          photoUrl: null,
+        }),
+      );
+    });
+
+    it('ignora null en name y species, que son obligatorios', async () => {
+      repository.update.mockResolvedValue(buildPet());
+
+      await service.update('user-1', 'pet-1', {
+        name: null,
+        species: null,
+      } as unknown as Parameters<typeof service.update>[2]);
+
+      expect(repository.update).toHaveBeenCalledWith(
+        'user-1',
+        'pet-1',
+        expect.objectContaining({ name: undefined, species: undefined }),
+      );
+    });
+
+    it('lanza 404 PET_NOT_FOUND si el repositorio no modificó nada', async () => {
+      repository.update.mockResolvedValue(null);
+
+      await expectProblem(
+        service.update('user-2', 'pet-1', { name: 'X' }),
+        404,
+        'PET_NOT_FOUND',
+      );
+    });
+  });
+
+  describe('remove', () => {
+    it('borra la mascota del usuario', async () => {
+      repository.delete.mockResolvedValue(true);
+
+      await expect(service.remove('user-1', 'pet-1')).resolves.toBeUndefined();
+      expect(repository.delete).toHaveBeenCalledWith('user-1', 'pet-1');
+    });
+
+    it('lanza 404 PET_NOT_FOUND si el repositorio no borró nada', async () => {
+      repository.delete.mockResolvedValue(false);
+
+      await expectProblem(
+        service.remove('user-2', 'pet-1'),
+        404,
+        'PET_NOT_FOUND',
+      );
+    });
   });
 
   describe('findOwnedPetOrThrow', () => {

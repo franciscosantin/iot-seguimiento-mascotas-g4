@@ -44,6 +44,13 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
 - Ya funcionan `POST /auth/register`, `POST /auth/login` y `GET /auth/me`. Para probar tus rutas: registrá un usuario y usá su `accessToken` como `Authorization: Bearer ...`.
 - Para documentar errores en Swagger: `ProblemDto` → `src/common/errors/problem.dto.ts` (ej. `@ApiConflictResponse({ type: ProblemDto })`).
 
+**Fase 5 lista — CRUD de mascotas (los 9 endpoints de Dev A están hechos)**
+- Ya funcionan las 5 rutas de `/pets`. Para probar lo tuyo: registrar usuario → `POST /pets` → tus rutas sobre ese `petId`.
+- Tus controladores (`pets/:petId/device`, `pets/:petId/find-me`, ...) no chocan con `PetsController`.
+- `DELETE /pets/:petId` libera el `deviceId` y borra en cascada sus `find_me_commands`.
+- Para documentar respuestas paginadas en Swagger: `PaginationMetaDto` → `src/common/pagination/pagination-meta.dto.ts`.
+- Me falta solo el cierre: README y revisión final contra el contrato.
+
 ---
 
 ## Fase 0 — Acuerdos iniciales (hacer juntos antes de bifurcar ramas)
@@ -142,15 +149,15 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 - [x] `GET /api/v1/auth/me` (Bearer): devolver `200 User` (`id`, `email`, `name`, `phone?`).
 
 ### 4. Mascotas (`src/pets/`)
-- [ ] `GET /api/v1/pets` (Bearer): listado paginado (`?page=1&limit=20`, `limit` `1..100`) filtrado estrictamente por `userId`.
-- [ ] `POST /api/v1/pets` (Bearer): crear mascota (`name`, `species`, opcionales `breed`, `birthDate`, `photoUrl`), responder `201 Pet`.
-- [ ] `GET /api/v1/pets/:petId` (Bearer): responder `200 Pet` o `404 PET_NOT_FOUND` (si no existe o es de otro usuario).
-- [ ] `PATCH /api/v1/pets/:petId` (Bearer): actualización parcial, responder `200 Pet` o `404 PET_NOT_FOUND`.
-- [ ] `DELETE /api/v1/pets/:petId` (Bearer): desvincular `deviceId` si tenía collar, borrar mascota y responder `204 No Content`.
+- [x] `GET /api/v1/pets` (Bearer): listado paginado (`?page=1&limit=20`, `limit` `1..100`) filtrado estrictamente por `userId`.
+- [x] `POST /api/v1/pets` (Bearer): crear mascota (`name`, `species`, opcionales `breed`, `birthDate`, `photoUrl`), responder `201 Pet`.
+- [x] `GET /api/v1/pets/:petId` (Bearer): responder `200 Pet` o `404 PET_NOT_FOUND` (si no existe o es de otro usuario).
+- [x] `PATCH /api/v1/pets/:petId` (Bearer): actualización parcial, responder `200 Pet` o `404 PET_NOT_FOUND`.
+- [x] `DELETE /api/v1/pets/:petId` (Bearer): desvincular `deviceId` si tenía collar, borrar mascota y responder `204 No Content`.
 - [x] Exportar desde `PetsModule` los métodos de servicio acordados para Dev B (búsqueda con validación de dueño, consulta de `deviceId`s vinculados y asignación/desasignación de `deviceId`).
 
 ### 5. Pruebas unitarias (Dev A)
-- [ ] Tests con Vitest para `AuthService` (registro, email duplicado, login válido/inválido, `me`) y `PetsService` (CRUD, paginación, aislamiento entre usuarios, borrado con collar vinculado).
+- [x] Tests con Vitest para `AuthService` (registro, email duplicado, login válido/inválido, `me`) y `PetsService` (CRUD, paginación, aislamiento entre usuarios, borrado con collar vinculado).
 
 ---
 

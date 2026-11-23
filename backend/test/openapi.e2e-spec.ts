@@ -14,6 +14,11 @@ const operations: [string, string, string, boolean][] = [
   ['post', '/api/v1/auth/register', '201', false],
   ['post', '/api/v1/auth/login', '200', false],
   ['get', '/api/v1/auth/me', '200', true],
+  ['get', '/api/v1/pets', '200', true],
+  ['post', '/api/v1/pets', '201', true],
+  ['get', '/api/v1/pets/{petId}', '200', true],
+  ['patch', '/api/v1/pets/{petId}', '200', true],
+  ['delete', '/api/v1/pets/{petId}', '204', true],
 ];
 
 describe('Swagger / OpenAPI', () => {
