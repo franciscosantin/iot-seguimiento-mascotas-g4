@@ -1,4 +1,5 @@
 import type { INestApplication, ModuleMetadata } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
@@ -18,5 +19,10 @@ export async function createTestApp(
 
 /** Vacía la base de tests: al borrar los usuarios, el resto cae en cascada. */
 export async function resetDatabase(app: INestApplication): Promise<void> {
+  // Resguardo: jamás borrar los datos de la base de desarrollo.
+  const url = app.get(ConfigService).getOrThrow<string>('DATABASE_URL');
+  if (!url.endsWith('/pets_test')) {
+    throw new Error('resetDatabase solo puede usarse con la base de tests');
+  }
   await app.get(PrismaService).user.deleteMany();
 }

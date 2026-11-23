@@ -104,4 +104,4 @@ Cada módulo de dominio se organiza en tres capas: **controller** (rutas HTTP y 
 - **Configurabilidad.** Puerto, base de datos y parámetros de los tokens se cambian por variables de entorno, sin tocar el código.
 - **Verificabilidad.** Pruebas unitarias de los servicios y pruebas de punta a punta contra PostgreSQL real, incluidas las de aislamiento entre usuarios.
 - **Interoperabilidad.** Prefijo `/api/v1`, CORS habilitado, modelos y códigos HTTP del contrato común, y `GET /capabilities` para que un frontend ajeno oculte lo que no conoce.
-- **Pruebas con Vitest.** El proyecto es ESM, como lo genera NestJS 12, y Vitest es el corredor de pruebas que trae esa plantilla.
+- **Pruebas con Jest.** Es lo que pide la consigna. Como el proyecto es ESM (así lo genera NestJS 12), los scripts corren Jest con la opción `--experimental-vm-modules` de Node.

@@ -57,6 +57,12 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
 - `JwtAuthGuard` rechaza tokens sin `sub` o sin `email`. Si firmás tokens de prueba, incluí los dos.
 - Para la fase final: importá tus módulos en `src/app.module.ts` y sumá tus rutas a la lista de `test/openapi.e2e-spec.ts`.
 
+**Cambio importante — los tests ahora corren con Jest, no con Vitest (lo pide la consigna)**
+- Los comandos no cambian: `npm test`, `npm run test:e2e`, `npm run test:cov`. Después de bajar la rama, corré `npm install`.
+- En tus tests: `import { jest } from '@jest/globals'` y `jest.fn()` en lugar de `vi.fn()`. `describe`, `it` y `expect` siguen siendo globales.
+- Ejemplo de un service probado con su repositorio simulado: `src/pets/pets.service.spec.ts`.
+- Si ya escribiste tests con Vitest, avisame y los paso.
+
 ---
 
 ## Fase 0 — Acuerdos iniciales (hacer juntos antes de bifurcar ramas)
@@ -163,7 +169,7 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 - [x] Exportar desde `PetsModule` los métodos de servicio acordados para Dev B (búsqueda con validación de dueño, consulta de `deviceId`s vinculados y asignación/desasignación de `deviceId`).
 
 ### 5. Pruebas unitarias (Dev A)
-- [x] Tests con Vitest para `AuthService` (registro, email duplicado, login válido/inválido, `me`) y `PetsService` (CRUD, paginación, aislamiento entre usuarios, borrado con collar vinculado).
+- [x] Tests con Jest para `AuthService` (registro, email duplicado, login válido/inválido, `me`) y `PetsService` (CRUD, paginación, aislamiento entre usuarios, borrado con collar vinculado).
 
 ---
 
@@ -209,7 +215,7 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
   - Consultar estado actual en `ob.commands.get(commandId)`, responder `200 CommandStatus` (`status`, `detail`, `updatedAt`) y etiquetar en Swagger con `x-variant: "find-and-guide"`.
 
 ### 5. Pruebas unitarias (Dev B)
-- [ ] Tests con Vitest (con `@ovenbird/node` y `PetsService` mockeados) para:
+- [ ] Tests con Jest (con `@ovenbird/node` y `PetsService` mockeados) para:
   - Traducción de errores de `@ovenbird/node`.
   - `DevicesService` (ventana de 10 min en `GET /devices`, casos `409` e idempotencia en `PUT .../device`).
   - `EmbedService` (sin dispositivos `409`, filtrado por `petId`/`deviceIds`, dispositivo ajeno).
@@ -258,5 +264,5 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 
 6. **Particularidades técnicas del proyecto ya creado en `backend/`:**
    - **ESM estricto (`"type": "module"` + `moduleResolution: "nodenext"`):** los imports relativos en TypeScript deben incluir extensión `.js` (como ya hace `src/app.module.ts`).
-   - **Test runner = Vitest:** el template ya tiene configurado `vitest` (`npm test`), no Jest. Mantener ambos suites en Vitest para no duplicar configuración.
+   - **Test runner = Jest:** lo pide la consigna. Como el proyecto es ESM, corre con la opción `--experimental-vm-modules` de Node, que ya está en los scripts (`npm test`). Mantener ambos suites en Jest para no duplicar configuración.
    - **Ramas sugeridas:** trabajar con PRs pequeños por módulo (`feat/backend-core-common`, `feat/backend-auth`, `feat/backend-pets`, `feat/backend-ovenbird`, `feat/backend-devices`, `feat/backend-find-me`) para evitar merges grandes en `app.module.ts`.

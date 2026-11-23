@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { AppProblemException } from '../common/errors/app-problem.exception.js';
 import { UniqueViolationError } from '../database/unique-violation.error.js';
 import type { PetEntity } from './pet.entity.js';
@@ -22,15 +23,15 @@ function buildPet(overrides: Partial<PetEntity> = {}): PetEntity {
 
 describe('PetsService', () => {
   const repository = {
-    findOwned: vi.fn(),
-    findByDeviceId: vi.fn(),
-    findLinkedByUser: vi.fn(),
-    findAllLinked: vi.fn(),
-    setDevice: vi.fn(),
-    listByUser: vi.fn(),
-    create: vi.fn(),
-    update: vi.fn(),
-    delete: vi.fn(),
+    findOwned: jest.fn<PetsRepository['findOwned']>(),
+    findByDeviceId: jest.fn<PetsRepository['findByDeviceId']>(),
+    findLinkedByUser: jest.fn<PetsRepository['findLinkedByUser']>(),
+    findAllLinked: jest.fn<PetsRepository['findAllLinked']>(),
+    setDevice: jest.fn<PetsRepository['setDevice']>(),
+    listByUser: jest.fn<PetsRepository['listByUser']>(),
+    create: jest.fn<PetsRepository['create']>(),
+    update: jest.fn<PetsRepository['update']>(),
+    delete: jest.fn<PetsRepository['delete']>(),
   };
   const service = new PetsService(repository as unknown as PetsRepository);
 
@@ -47,7 +48,7 @@ describe('PetsService', () => {
   };
 
   beforeEach(() => {
-    vi.resetAllMocks();
+    jest.resetAllMocks();
   });
 
   describe('list', () => {

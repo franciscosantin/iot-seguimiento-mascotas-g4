@@ -45,7 +45,9 @@ describe('Esquema de base de datos', () => {
   it('rechaza un email repetido como violación de unicidad', async () => {
     await newUser();
 
-    await expect(newUser()).rejects.toSatisfy(isUniqueViolation);
+    const error = await newUser().catch((e: unknown) => e);
+
+    expect(isUniqueViolation(error)).toBe(true);
   });
 
   it('permite varias mascotas sin dispositivo', async () => {
@@ -61,7 +63,9 @@ describe('Esquema de base de datos', () => {
     const user = await newUser();
     await newPet(user.id, 'dev-1');
 
-    await expect(newPet(user.id, 'dev-1')).rejects.toSatisfy(isUniqueViolation);
+    const error = await newPet(user.id, 'dev-1').catch((e: unknown) => e);
+
+    expect(isUniqueViolation(error)).toBe(true);
   });
 
   it('al borrar un usuario borra sus mascotas y códigos de emparejamiento', async () => {
@@ -99,19 +103,21 @@ describe('Esquema de base de datos', () => {
     const user = await newUser();
     const pet = await newPet(user.id, 'dev-1');
 
-    const insert = prisma.findMeCommand.create({
-      data: {
-        commandId: 'cmd-1',
-        petId: pet.id,
-        deviceId: 'dev-1',
-        durationS: 61,
-        expiresAt: new Date(),
-      },
-    });
+    const error = await prisma.findMeCommand
+      .create({
+        data: {
+          commandId: 'cmd-1',
+          petId: pet.id,
+          deviceId: 'dev-1',
+          durationS: 61,
+          expiresAt: new Date(),
+        },
+      })
+      .catch((e: unknown) => e);
 
-    await expect(insert).rejects.toSatisfy(
-      (error: unknown) => error instanceof Error && !isUniqueViolation(error),
-    );
+    expect(error).toBeInstanceOf(Error);
+    expect(isUniqueViolation(error)).toBe(false);
+    expect(await prisma.findMeCommand.count()).toBe(0);
   });
 
   it('actualiza updatedAt al modificar', async () => {

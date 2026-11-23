@@ -1,14 +1,12 @@
 import { execSync } from 'node:child_process';
-import type { TestProject } from 'vitest/node';
 
-/** Antes de los e2e: aplica las migraciones en la base de tests. */
-export default function setup(project: TestProject): void {
-  const databaseUrl = project.config.env.DATABASE_URL;
+/**
+ * Antes de los e2e: aplica las migraciones en la base de tests.
+ * `DATABASE_URL` ya apunta a esa base (ver jest.config.e2e.js).
+ */
+export default function globalSetup(): void {
   try {
-    execSync('npx prisma migrate deploy', {
-      env: { ...process.env, DATABASE_URL: databaseUrl },
-      stdio: 'pipe',
-    });
+    execSync('npx prisma migrate deploy', { stdio: 'pipe' });
   } catch (error) {
     throw new Error(
       'No se pudo preparar la base de datos de tests. ¿Está levantado Docker? Corré: docker compose up -d',

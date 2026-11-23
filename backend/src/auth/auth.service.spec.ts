@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import type { ConfigService } from '@nestjs/config';
 import type { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcrypt';
@@ -22,12 +23,12 @@ function buildUser(overrides: Partial<UserEntity> = {}): UserEntity {
 
 describe('AuthService', () => {
   const repository = {
-    create: vi.fn(),
-    findByEmail: vi.fn(),
-    findById: vi.fn(),
+    create: jest.fn<UsersRepository['create']>(),
+    findByEmail: jest.fn<UsersRepository['findByEmail']>(),
+    findById: jest.fn<UsersRepository['findById']>(),
   };
-  const jwtService = { signAsync: vi.fn() };
-  const config = { getOrThrow: vi.fn() };
+  const jwtService = { signAsync: jest.fn<() => Promise<string>>() };
+  const config = { getOrThrow: jest.fn<() => number>() };
   const service = new AuthService(
     repository as unknown as UsersRepository,
     jwtService as unknown as JwtService,
@@ -47,7 +48,7 @@ describe('AuthService', () => {
   };
 
   beforeEach(() => {
-    vi.resetAllMocks();
+    jest.resetAllMocks();
     jwtService.signAsync.mockResolvedValue('signed-token');
     config.getOrThrow.mockReturnValue(3600);
   });
@@ -82,7 +83,7 @@ describe('AuthService', () => {
     it('guarda un hash bcrypt, nunca la contraseña en texto plano', async () => {
       await service.register(dto);
 
-      const { passwordHash } = repository.create.mock.calls[0][0] as NewUser;
+      const [{ passwordHash }] = repository.create.mock.calls[0];
       expect(passwordHash).not.toBe('secreto123');
       expect(passwordHash).toMatch(/^\$2[aby]\$/);
       await expect(bcrypt.compare('secreto123', passwordHash)).resolves.toBe(
