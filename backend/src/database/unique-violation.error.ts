@@ -1,5 +1,3 @@
-import { Prisma } from '../generated/prisma/client.js';
-
 /** Lo lanzan los repositorios cuando la base rechaza un valor repetido (email, deviceId, code). */
 export class UniqueViolationError extends Error {
   constructor() {
@@ -7,10 +5,7 @@ export class UniqueViolationError extends Error {
   }
 }
 
-/** `true` si el error es la violación de unicidad de Prisma (P2002). */
+/** `true` si el error es la violación de unicidad que informa Prisma (código P2002). */
 export function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === 'P2002'
-  );
+  return error instanceof Error && 'code' in error && error.code === 'P2002';
 }

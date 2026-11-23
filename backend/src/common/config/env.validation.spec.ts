@@ -1,6 +1,9 @@
 import { validateEnv } from './env.validation.js';
 
-const valid = { DATABASE_URL: 'postgresql://user:pass@localhost:5432/db' };
+const valid = {
+  DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+  JWT_SECRET: 'a'.repeat(32),
+};
 
 describe('validateEnv', () => {
   describe('PORT', () => {
@@ -23,17 +26,51 @@ describe('validateEnv', () => {
 
   describe('DATABASE_URL', () => {
     it('es obligatoria', () => {
-      expect(() => validateEnv({})).toThrow(/DATABASE_URL/);
+      expect(() =>
+        validateEnv({ ...valid, DATABASE_URL: undefined }),
+      ).toThrow(/DATABASE_URL/);
     });
 
     it('tiene que ser una URL de PostgreSQL', () => {
-      expect(() => validateEnv({ DATABASE_URL: 'mysql://x' })).toThrow(
-        /DATABASE_URL/,
-      );
+      expect(() =>
+        validateEnv({ ...valid, DATABASE_URL: 'mysql://x' }),
+      ).toThrow(/DATABASE_URL/);
     });
 
     it('acepta una URL postgresql://', () => {
       expect(validateEnv(valid).DATABASE_URL).toBe(valid.DATABASE_URL);
+    });
+  });
+
+  describe('JWT_SECRET', () => {
+    it('es obligatoria', () => {
+      expect(() => validateEnv({ ...valid, JWT_SECRET: undefined })).toThrow(
+        /JWT_SECRET/,
+      );
+    });
+
+    it('rechaza un secreto de menos de 32 caracteres', () => {
+      expect(() => validateEnv({ ...valid, JWT_SECRET: 'corto' })).toThrow(
+        /JWT_SECRET/,
+      );
+    });
+  });
+
+  describe('JWT_EXPIRES_IN', () => {
+    it('usa 3600 segundos cuando no está definido', () => {
+      expect(validateEnv(valid).JWT_EXPIRES_IN).toBe(3600);
+    });
+
+    it('lo convierte a número', () => {
+      expect(
+        validateEnv({ ...valid, JWT_EXPIRES_IN: '900' }).JWT_EXPIRES_IN,
+      ).toBe(900);
+    });
+
+    it('rechaza un valor no numérico', () => {
+      expect(() => validateEnv({ ...valid, JWT_EXPIRES_IN: '1h' })).toThrow(
+        /JWT_EXPIRES_IN/,
+      );
     });
   });
 });

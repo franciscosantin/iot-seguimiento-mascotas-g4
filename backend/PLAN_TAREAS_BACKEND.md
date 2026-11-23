@@ -32,12 +32,20 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
 - Valor repetido en la base (ej. `code`): `isUniqueViolation(error)` → `src/database/unique-violation.error.ts`.
 - `npm run test:e2e` necesita Docker: usa una base aparte (puerto 5433). `resetDatabase(app)` la vacía entre tests.
 
+**Fase 3 lista — ya podés basarte en esta rama**
+- Rutas protegidas: `@UseGuards(JwtAuthGuard)` en el controlador y `@CurrentUser() user: AuthenticatedUser` en el método → `src/common/auth/`. Sin token válido responde `401 UNAUTHORIZED`.
+- Mascotas: importar `PetsModule` e inyectar `PetsService`. Tiene los 5 métodos acordados, con las firmas de este documento.
+- `setDevice` responde `404 PET_NOT_FOUND` y `409 DEVICE_ALREADY_LINKED`. `PET_ALREADY_HAS_DEVICE` lo validás vos antes de llamarlo.
+- Un `petId` que no es UUID también da `404 PET_NOT_FOUND`.
+- Variables nuevas y obligatorias en `.env`: `JWT_SECRET` (mínimo 32 caracteres) y `JWT_EXPIRES_IN` (segundos).
+- El login llega en la Fase 4. Mientras tanto podés firmar un token de prueba con `JwtService`: ejemplo en `test/jwt-auth.e2e-spec.ts`.
+
 ---
 
 ## Fase 0 — Acuerdos iniciales (hacer juntos antes de bifurcar ramas)
 
 - [x] Elegir ORM/query builder para **PostgreSQL** (ej. Prisma, TypeORM o Drizzle) e implementar las migraciones a partir del esquema definido abajo. → **Prisma 7.**
-- [ ] Acordar las 3 interfaces compartidas en `src/common/` (un único PR inicial o commit base en `main`):
+- [x] Acordar las 3 interfaces compartidas en `src/common/` (un único PR inicial o commit base en `main`):
   1. `AuthenticatedUser` (`{ id: string; email: string }`), decorador `@CurrentUser()` y firma de `JwtAuthGuard`.
   2. Excepción de dominio `AppProblemException` (RFC 9457) y DTO/helper de paginación `{ data, meta: { page, limit, total } }`.
   3. Interfaz/contrato de métodos públicos que exportará `PetsService` (ver sección de consideraciones).
@@ -124,7 +132,7 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 
 ### 3. Autenticación y usuarios (`src/auth/`)
 - [ ] Implementar hashing seguro de contraseñas (`argon2` o `bcrypt`) y emisión/validación de JWT (`AuthToken`: `{ accessToken, tokenType: "Bearer", expiresIn }`).
-- [ ] Implementar `JwtAuthGuard` y decorador `@CurrentUser()`.
+- [x] Implementar `JwtAuthGuard` y decorador `@CurrentUser()`.
 - [ ] `POST /api/v1/auth/register` (pública): validar `password >= 8`, devolver `201 AuthToken` o `409 EMAIL_ALREADY_EXISTS`.
 - [ ] `POST /api/v1/auth/login` (pública): devolver `200 AuthToken` (`@HttpCode(200)`) o `401 INVALID_CREDENTIALS`.
 - [ ] `GET /api/v1/auth/me` (Bearer): devolver `200 User` (`id`, `email`, `name`, `phone?`).
@@ -135,7 +143,7 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 - [ ] `GET /api/v1/pets/:petId` (Bearer): responder `200 Pet` o `404 PET_NOT_FOUND` (si no existe o es de otro usuario).
 - [ ] `PATCH /api/v1/pets/:petId` (Bearer): actualización parcial, responder `200 Pet` o `404 PET_NOT_FOUND`.
 - [ ] `DELETE /api/v1/pets/:petId` (Bearer): desvincular `deviceId` si tenía collar, borrar mascota y responder `204 No Content`.
-- [ ] Exportar desde `PetsModule` los métodos de servicio acordados para Dev B (búsqueda con validación de dueño, consulta de `deviceId`s vinculados y asignación/desasignación de `deviceId`).
+- [x] Exportar desde `PetsModule` los métodos de servicio acordados para Dev B (búsqueda con validación de dueño, consulta de `deviceId`s vinculados y asignación/desasignación de `deviceId`).
 
 ### 5. Pruebas unitarias (Dev A)
 - [ ] Tests con Vitest para `AuthService` (registro, email duplicado, login válido/inválido, `me`) y `PetsService` (CRUD, paginación, aislamiento entre usuarios, borrado con collar vinculado).

@@ -12,6 +12,8 @@ export default defineConfig({
     // Valores locales de prueba (servicio `db-test` de docker-compose.yml). No son secretos.
     env: {
       DATABASE_URL: 'postgresql://pets:pets@localhost:5433/pets_test',
+      JWT_SECRET: 'e2e-only-secret-not-used-outside-tests',
+      JWT_EXPIRES_IN: '3600',
     },
   },
 });
