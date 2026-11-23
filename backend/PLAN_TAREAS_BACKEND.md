@@ -15,6 +15,17 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
 
 ---
 
+## Avisos de Dev A (rama `devA-backend`)
+
+**Fase 1 lista — base del servidor**
+- Se quitó `@nestjs/observe` y el "Hello World".
+- Errores: `throw new AppProblemException(status, 'CODIGO', 'detalle')` → `src/common/errors/app-problem.exception.ts`.
+- Paginación: `PaginationQueryDto` y `paginated(data, query, total)` → `src/common/pagination/`.
+- Variables: copiar `.env.example` a `.env`. Las `OVENBIRD_*` y `FIND_ME_TTL_S` todavía no se validan: agregalas en `src/common/config/env.validation.ts`.
+- Tests e2e: usar `createTestApp()` de `test/helpers/create-test-app.ts` (misma configuración que `main.ts`).
+
+---
+
 ## Fase 0 — Acuerdos iniciales (hacer juntos antes de bifurcar ramas)
 
 - [ ] Elegir ORM/query builder para **PostgreSQL** (ej. Prisma, TypeORM o Drizzle) e implementar las migraciones a partir del esquema definido abajo.
@@ -22,8 +33,8 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
   1. `AuthenticatedUser` (`{ id: string; email: string }`), decorador `@CurrentUser()` y firma de `JwtAuthGuard`.
   2. Excepción de dominio `AppProblemException` (RFC 9457) y DTO/helper de paginación `{ data, meta: { page, limit, total } }`.
   3. Interfaz/contrato de métodos públicos que exportará `PetsService` (ver sección de consideraciones).
-- [ ] Definir convención de variables de entorno en `backend/.env.example` (`PORT=3001`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `OVENBIRD_URL`, `OVENBIRD_CLIENT_ID`, `OVENBIRD_CLIENT_SECRET`, `FIND_ME_TTL_S=330`).
-- [ ] Decidir si mantener o quitar `@nestjs/observe` del scaffold actual (`src/app.module.ts` y `src/main.ts`) para evitar ruido en el arranque.
+- [x] Definir convención de variables de entorno en `backend/.env.example` (`PORT=3001`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `OVENBIRD_URL`, `OVENBIRD_CLIENT_ID`, `OVENBIRD_CLIENT_SECRET`, `FIND_ME_TTL_S=330`).
+- [x] Decidir si mantener o quitar `@nestjs/observe` del scaffold actual (`src/app.module.ts` y `src/main.ts`) para evitar ruido en el arranque. → **Se quitó.**
 
 ---
 
@@ -94,11 +105,11 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 ## Dev A — Core de Dominio Local (Infraestructura, Auth y Mascotas)
 
 ### 1. Bootstrap, errores RFC 9457 y Swagger (`src/common/`, `src/main.ts`)
-- [ ] Configurar `@nestjs/config` con validación de variables de entorno al arranque.
-- [ ] Configurar `main.ts`: prefijo global `/api/v1`, `app.enableCors()`, puerto por `PORT` (default `3001`) y `new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true })`.
-- [ ] Implementar filtro global de excepciones **RFC 9457** (`Content-Type: application/problem+json`, estructura `{ type, title, status, detail, code, errors? }`), mapeando también errores de `ValidationPipe` a `errors: [{ field, message }]`.
-- [ ] Configurar Swagger/OpenAPI en `/api/docs` y `/api/docs-json` con esquema Bearer JWT.
-- [ ] Implementar `GET /api/v1/capabilities` (pública) devolviendo `{ apiVersion: "1", variants: ["find-and-guide"] }`.
+- [x] Configurar `@nestjs/config` con validación de variables de entorno al arranque.
+- [x] Configurar `main.ts`: prefijo global `/api/v1`, `app.enableCors()`, puerto por `PORT` (default `3001`) y `new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true })`.
+- [x] Implementar filtro global de excepciones **RFC 9457** (`Content-Type: application/problem+json`, estructura `{ type, title, status, detail, code, errors? }`), mapeando también errores de `ValidationPipe` a `errors: [{ field, message }]`.
+- [x] Configurar Swagger/OpenAPI en `/api/docs` y `/api/docs-json` con esquema Bearer JWT.
+- [x] Implementar `GET /api/v1/capabilities` (pública) devolviendo `{ apiVersion: "1", variants: ["find-and-guide"] }`.
 
 ### 2. Persistencia (`src/database/`)
 - [ ] Configurar conexión a **PostgreSQL**, migración inicial con el esquema definido arriba y guía (o `docker-compose.yml`) para levantarlo en local.
