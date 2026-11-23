@@ -24,11 +24,19 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
 - Variables: copiar `.env.example` a `.env`. Las `OVENBIRD_*` y `FIND_ME_TTL_S` todavía no se validan: agregalas en `src/common/config/env.validation.ts`.
 - Tests e2e: usar `createTestApp()` de `test/helpers/create-test-app.ts` (misma configuración que `main.ts`).
 
+**Fase 2 lista — base de datos**
+- ORM: **Prisma 7.10.1**. Instalar siempre con versión (`prisma@7`): `latest` hoy trae la 8 en prueba.
+- Levantar: `docker compose up -d` y `npm run db:deploy`. Para cambiar el esquema: `npm run db:migrate`.
+- Tus tablas ya están creadas: modelos `PairingCode` y `FindMeCommand` en `prisma/schema.prisma`. Si las cambiás, hacelo con una migración nueva y avisame.
+- Capas: uso `controller → service → repository`. Solo los `*.repository.ts` inyectan `PrismaService` (es global). Te propongo hacer lo mismo.
+- Valor repetido en la base (ej. `code`): `isUniqueViolation(error)` → `src/database/unique-violation.error.ts`.
+- `npm run test:e2e` necesita Docker: usa una base aparte (puerto 5433). `resetDatabase(app)` la vacía entre tests.
+
 ---
 
 ## Fase 0 — Acuerdos iniciales (hacer juntos antes de bifurcar ramas)
 
-- [ ] Elegir ORM/query builder para **PostgreSQL** (ej. Prisma, TypeORM o Drizzle) e implementar las migraciones a partir del esquema definido abajo.
+- [x] Elegir ORM/query builder para **PostgreSQL** (ej. Prisma, TypeORM o Drizzle) e implementar las migraciones a partir del esquema definido abajo. → **Prisma 7.**
 - [ ] Acordar las 3 interfaces compartidas en `src/common/` (un único PR inicial o commit base en `main`):
   1. `AuthenticatedUser` (`{ id: string; email: string }`), decorador `@CurrentUser()` y firma de `JwtAuthGuard`.
   2. Excepción de dominio `AppProblemException` (RFC 9457) y DTO/helper de paginación `{ data, meta: { page, limit, total } }`.
@@ -112,7 +120,7 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 - [x] Implementar `GET /api/v1/capabilities` (pública) devolviendo `{ apiVersion: "1", variants: ["find-and-guide"] }`.
 
 ### 2. Persistencia (`src/database/`)
-- [ ] Configurar conexión a **PostgreSQL**, migración inicial con el esquema definido arriba y guía (o `docker-compose.yml`) para levantarlo en local.
+- [x] Configurar conexión a **PostgreSQL**, migración inicial con el esquema definido arriba y guía (o `docker-compose.yml`) para levantarlo en local.
 
 ### 3. Autenticación y usuarios (`src/auth/`)
 - [ ] Implementar hashing seguro de contraseñas (`argon2` o `bcrypt`) y emisión/validación de JWT (`AuthToken`: `{ accessToken, tokenType: "Bearer", expiresIn }`).

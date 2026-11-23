@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { plainToInstance, Type } from 'class-transformer';
-import { IsInt, Max, Min, validateSync } from 'class-validator';
+import { IsInt, Matches, Max, Min, validateSync } from 'class-validator';
 
 export class EnvironmentVariables {
   @Type(() => Number)
@@ -8,6 +8,11 @@ export class EnvironmentVariables {
   @Min(1)
   @Max(65535)
   PORT: number = 3001;
+
+  @Matches(/^postgres(ql)?:\/\/.+/, {
+    message: 'DATABASE_URL must be a postgresql:// connection string',
+  })
+  DATABASE_URL: string;
 }
 
 export function validateEnv(
