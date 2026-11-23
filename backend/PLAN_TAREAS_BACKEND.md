@@ -51,6 +51,12 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
 - Para documentar respuestas paginadas en Swagger: `PaginationMetaDto` → `src/common/pagination/pagination-meta.dto.ts`.
 - Me falta solo el cierre: README y revisión final contra el contrato.
 
+**Fase 6 lista — Dev A terminado**
+- El `README.md` de la raíz ya tiene la sección "Backend" con mi parte. Agregá ahí la tuya (Ovenbird, dispositivos, variables `OVENBIRD_*`).
+- El filtro de errores ahora respeta el status de las excepciones HTTP 5xx de Nest: `ServiceUnavailableException` sale como `503` (antes salía `500`).
+- `JwtAuthGuard` rechaza tokens sin `sub` o sin `email`. Si firmás tokens de prueba, incluí los dos.
+- Para la fase final: importá tus módulos en `src/app.module.ts` y sumá tus rutas a la lista de `test/openapi.e2e-spec.ts`.
+
 ---
 
 ## Fase 0 — Acuerdos iniciales (hacer juntos antes de bifurcar ramas)
@@ -217,7 +223,7 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 - [ ] Probar el flujo punta a punta contra un **dispositivo virtual** de Ovenbird (`POST /v1/account/tenants/:id/virtual-device`), verificando que `POST /find-me` confirme en el acto (`status: "acked"`).
 - [ ] Verificar que `/api/docs-json` cumpla todas las rutas, códigos HTTP, modelos y `x-variant: "find-and-guide"`.
 - [ ] Registrar `allowedOrigins` en el proyecto de Ovenbird (`http://localhost:3000`, `http://localhost:3001` y URLs de despliegue) para pruebas cruzadas con otros grupos.
-- [ ] Completar documentación del backend en el `README.md` raíz (levantado local, BD, variables de entorno y decisiones de RNFs).
+- [ ] Completar documentación del backend en el `README.md` raíz (levantado local, BD, variables de entorno y decisiones de RNFs). → **Parte de Dev A hecha.**
 
 ---
 

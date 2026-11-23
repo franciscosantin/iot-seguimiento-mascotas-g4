@@ -28,8 +28,13 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       if (scheme !== 'Bearer' || !token) throw new Error('missing token');
-      const payload = await this.jwtService.verifyAsync<JwtPayload>(token);
-      request.user = { id: payload.sub, email: payload.email };
+      const { sub, email } =
+        await this.jwtService.verifyAsync<Partial<JwtPayload>>(token);
+      // Sin `sub`, las consultas filtrarían por un usuario indefinido (es decir, por ninguno).
+      if (typeof sub !== 'string' || typeof email !== 'string') {
+        throw new Error('incomplete payload');
+      }
+      request.user = { id: sub, email };
       return true;
     } catch {
       throw new AppProblemException(

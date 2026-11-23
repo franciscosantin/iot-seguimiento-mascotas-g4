@@ -60,11 +60,11 @@ export class ProblemDetailsFilter implements ExceptionFilter {
       };
     }
 
-    if (
-      exception instanceof HttpException &&
-      exception.getStatus() < HttpStatus.INTERNAL_SERVER_ERROR
-    ) {
+    if (exception instanceof HttpException) {
       const status = exception.getStatus();
+      if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+        this.logger.error(exception.stack);
+      }
       return {
         type: 'about:blank',
         title: titleFor(status),

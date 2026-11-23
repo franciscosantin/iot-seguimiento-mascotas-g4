@@ -5,6 +5,7 @@ import {
   type INestApplication,
   Post,
   Query,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import {
@@ -53,6 +54,11 @@ class ProbeController {
   @Get('boom')
   boom() {
     throw new Error('secreto interno');
+  }
+
+  @Get('unavailable')
+  unavailable() {
+    throw new ServiceUnavailableException('Upstream service unavailable');
   }
 
   @Get('page')
@@ -117,6 +123,21 @@ describe('Errores RFC 9457, validación y paginación', () => {
       );
       expect(response.body.code).toBe('INTERNAL_SERVER_ERROR');
       expect(JSON.stringify(response.body)).not.toContain('secreto');
+    });
+
+    it('excepción HTTP 5xx de Nest → conserva su status (no se convierte en 500)', async () => {
+      const response = await api().get('/api/v1/probe/unavailable').expect(503);
+
+      expect(response.headers['content-type']).toContain(
+        'application/problem+json',
+      );
+      expect(response.body).toEqual({
+        type: 'about:blank',
+        title: 'Service Unavailable',
+        status: 503,
+        detail: 'Upstream service unavailable',
+        code: 'SERVICE_UNAVAILABLE',
+      });
     });
 
     it('JSON mal formado → 400 en formato problem', async () => {

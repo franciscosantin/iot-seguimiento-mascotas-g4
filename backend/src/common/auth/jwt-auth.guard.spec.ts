@@ -53,6 +53,15 @@ describe('JwtAuthGuard', () => {
     await expectUnauthorized(`Bearer ${await other.signAsync(payload)}`);
   });
 
+  it.each([
+    ['sin sub', { email: 'ana@example.com' }],
+    ['sin email', { sub: 'user-1' }],
+  ])('rechaza un token bien firmado pero %s', async (_case, incomplete) => {
+    const token = await jwtService.signAsync(incomplete);
+
+    await expectUnauthorized(`Bearer ${token}`);
+  });
+
   it('rechaza un token vencido', async () => {
     const expired = await jwtService.signAsync({
       ...payload,
