@@ -40,6 +40,10 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
 - Variables nuevas y obligatorias en `.env`: `JWT_SECRET` (mínimo 32 caracteres) y `JWT_EXPIRES_IN` (segundos).
 - El login llega en la Fase 4. Mientras tanto podés firmar un token de prueba con `JwtService`: ejemplo en `test/jwt-auth.e2e-spec.ts`.
 
+**Fase 4 lista — registro y login**
+- Ya funcionan `POST /auth/register`, `POST /auth/login` y `GET /auth/me`. Para probar tus rutas: registrá un usuario y usá su `accessToken` como `Authorization: Bearer ...`.
+- Para documentar errores en Swagger: `ProblemDto` → `src/common/errors/problem.dto.ts` (ej. `@ApiConflictResponse({ type: ProblemDto })`).
+
 ---
 
 ## Fase 0 — Acuerdos iniciales (hacer juntos antes de bifurcar ramas)
@@ -131,11 +135,11 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 - [x] Configurar conexión a **PostgreSQL**, migración inicial con el esquema definido arriba y guía (o `docker-compose.yml`) para levantarlo en local.
 
 ### 3. Autenticación y usuarios (`src/auth/`)
-- [ ] Implementar hashing seguro de contraseñas (`argon2` o `bcrypt`) y emisión/validación de JWT (`AuthToken`: `{ accessToken, tokenType: "Bearer", expiresIn }`).
+- [x] Implementar hashing seguro de contraseñas (`argon2` o `bcrypt`) y emisión/validación de JWT (`AuthToken`: `{ accessToken, tokenType: "Bearer", expiresIn }`). → **bcrypt.**
 - [x] Implementar `JwtAuthGuard` y decorador `@CurrentUser()`.
-- [ ] `POST /api/v1/auth/register` (pública): validar `password >= 8`, devolver `201 AuthToken` o `409 EMAIL_ALREADY_EXISTS`.
-- [ ] `POST /api/v1/auth/login` (pública): devolver `200 AuthToken` (`@HttpCode(200)`) o `401 INVALID_CREDENTIALS`.
-- [ ] `GET /api/v1/auth/me` (Bearer): devolver `200 User` (`id`, `email`, `name`, `phone?`).
+- [x] `POST /api/v1/auth/register` (pública): validar `password >= 8`, devolver `201 AuthToken` o `409 EMAIL_ALREADY_EXISTS`.
+- [x] `POST /api/v1/auth/login` (pública): devolver `200 AuthToken` (`@HttpCode(200)`) o `401 INVALID_CREDENTIALS`.
+- [x] `GET /api/v1/auth/me` (Bearer): devolver `200 User` (`id`, `email`, `name`, `phone?`).
 
 ### 4. Mascotas (`src/pets/`)
 - [ ] `GET /api/v1/pets` (Bearer): listado paginado (`?page=1&limit=20`, `limit` `1..100`) filtrado estrictamente por `userId`.

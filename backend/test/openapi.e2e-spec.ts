@@ -3,10 +3,23 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { createTestApp } from './helpers/create-test-app.js';
 
+interface Operation {
+  responses: Record<string, unknown>;
+  security?: Record<string, unknown>[];
+}
+
+// Operaciones de Dev A según el contrato: [método, ruta, código de éxito, requiere Bearer].
+const operations: [string, string, string, boolean][] = [
+  ['get', '/api/v1/capabilities', '200', false],
+  ['post', '/api/v1/auth/register', '201', false],
+  ['post', '/api/v1/auth/login', '200', false],
+  ['get', '/api/v1/auth/me', '200', true],
+];
+
 describe('Swagger / OpenAPI', () => {
   let app: INestApplication<App>;
   let document: {
-    paths: Record<string, Record<string, unknown>>;
+    paths: Record<string, Record<string, Operation>>;
     components: { securitySchemes: Record<string, unknown> };
   };
 
@@ -29,9 +42,16 @@ describe('Swagger / OpenAPI', () => {
     });
   });
 
-  it('documenta GET /api/v1/capabilities', () => {
-    expect(document.paths['/api/v1/capabilities'].get).toBeDefined();
-  });
+  it.each(operations)(
+    'documenta %s %s con respuesta %s',
+    (method, path, status, bearer) => {
+      const operation = document.paths[path]?.[method];
+
+      expect(operation).toBeDefined();
+      expect(operation.responses).toHaveProperty(status);
+      expect(operation.security ?? []).toEqual(bearer ? [{ bearer: [] }] : []);
+    },
+  );
 
   it('sirve la interfaz en /api/docs', async () => {
     const response = await request(app.getHttpServer())
