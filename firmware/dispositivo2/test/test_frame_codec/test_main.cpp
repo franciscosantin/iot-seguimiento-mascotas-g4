@@ -340,6 +340,32 @@ static void test_known_tlv_with_unexpected_length_is_ignored(void) {
 }
 
 // =====================================================================
+// 4b. Validacion semantica de los datos
+// =====================================================================
+static void test_plausible_telemetry(void) {
+  Telemetry t;
+  memset(&t, 0, sizeof(t));
+  t.flags = 0x02;  // 3D
+  t.lat_e6 = kMaxLatE6;
+  t.lon_e6 = -kMaxLonE6;
+  TEST_ASSERT_TRUE(telemetry_is_plausible(t));  // limites exactos: validos
+
+  t.lat_e6 = kMaxLatE6 + 1;
+  TEST_ASSERT_FALSE(telemetry_is_plausible(t));
+  t.lat_e6 = 0;
+  t.lon_e6 = kMaxLonE6 + 1;
+  TEST_ASSERT_FALSE(telemetry_is_plausible(t));
+
+  t.lon_e6 = 0;
+  t.flags = 0x03;  // FIX = 3 no existe
+  TEST_ASSERT_FALSE(telemetry_is_plausible(t));
+
+  t.flags = 0x04;  // sin fix: las coordenadas se ignoran aunque sean absurdas
+  t.lat_e6 = 2000000000;
+  TEST_ASSERT_TRUE(telemetry_is_plausible(t));
+}
+
+// =====================================================================
 // 5. Robustez: entradas al azar no deben romper nada (corre con ASan/UBSan)
 // =====================================================================
 static uint32_t lcg_state = 12345;
@@ -394,6 +420,7 @@ int main(void) {
   RUN_TEST(test_reject_ack_wrong_length);
   RUN_TEST(test_unknown_tlv_is_skipped);
   RUN_TEST(test_known_tlv_with_unexpected_length_is_ignored);
+  RUN_TEST(test_plausible_telemetry);
   RUN_TEST(test_fuzz_decode_never_crashes);
   return UNITY_END();
 }

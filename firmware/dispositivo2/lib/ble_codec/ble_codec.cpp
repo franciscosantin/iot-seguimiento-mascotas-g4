@@ -8,10 +8,6 @@ namespace ob {
 
 namespace {
 
-// Rangos de coordenadas, en grados x 10^6 (escala de la trama LoRa)
-const int32_t kMaxLat_e6 = 90000000;
-const int32_t kMaxLon_e6 = 180000000;
-
 // LoRa -> BLE: de x10^6 a x10^7. Se hace en 64 bits para no desbordar nunca.
 int32_t e6_to_e7(int32_t v_e6) { return static_cast<int32_t>(static_cast<int64_t>(v_e6) * 10); }
 
@@ -126,6 +122,9 @@ bool ble_location_from_telemetry(const Telemetry& t, uint32_t ts, BleLocation* o
   memset(out, 0, sizeof(*out));
   out->hdop_x100 = kBleHdopUnknown;
 
+  // Datos absurdos (FIX=3, coordenadas fuera de rango): no hay posicion valida.
+  if (!telemetry_is_plausible(t)) return false;
+
   uint8_t fix = 0;
   if (!ble_fix_from_lora(t.fix(), &fix)) return false;
   out->fix = fix;
@@ -133,13 +132,6 @@ bool ble_location_from_telemetry(const Telemetry& t, uint32_t ts, BleLocation* o
   if (fix == kBleFixNone) {
     // Sin fix: lat, lon y ts en 0. Se ignoran los valores que haya traido la trama.
     return true;
-  }
-
-  if (t.lat_e6 < -kMaxLat_e6 || t.lat_e6 > kMaxLat_e6 || t.lon_e6 < -kMaxLon_e6 ||
-      t.lon_e6 > kMaxLon_e6) {
-    memset(out, 0, sizeof(*out));
-    out->hdop_x100 = kBleHdopUnknown;
-    return false;
   }
 
   out->lat_e7 = e6_to_e7(t.lat_e6);

@@ -163,6 +163,14 @@ DecodeStatus decode_frame(const uint8_t* buf, size_t n, uint16_t expected_dev_id
   return DecodeStatus::UnknownType;
 }
 
+bool telemetry_is_plausible(const Telemetry& t) {
+  const uint8_t fix = t.fix();
+  if (fix > 2) return false;  // FIX = 3 no existe en LoRa
+  if (fix == 0) return true;
+  return t.lat_e6 >= -kMaxLatE6 && t.lat_e6 <= kMaxLatE6 && t.lon_e6 >= -kMaxLonE6 &&
+         t.lon_e6 <= kMaxLonE6;
+}
+
 size_t encode_telemetry(uint16_t dev_id, const Telemetry& t, uint8_t* out, size_t cap) {
   const size_t need = kTelemetryBaseLen + (t.has_fw_version ? kTlvHeaderLen + kTlvFwLen : 0) +
                       (t.has_gps_quality ? kTlvHeaderLen + kTlvGpsLen : 0);

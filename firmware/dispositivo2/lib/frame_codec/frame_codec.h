@@ -48,6 +48,10 @@ constexpr uint8_t kAckFailed = 0x03;
 constexpr uint8_t kTlvFwVersion = 0x01;   // L=3: major, minor, patch
 constexpr uint8_t kTlvGpsQuality = 0x20;  // L=3: sats(u8), hdop_x100(u16)
 
+// Rangos validos de coordenadas, en grados x 10^6
+constexpr int32_t kMaxLatE6 = 90000000;
+constexpr int32_t kMaxLonE6 = 180000000;
+
 // Valores "desconocido"
 constexpr uint8_t kBatteryUnknown = 0xFF;
 constexpr uint16_t kFixAgeNever = 0xFFFF;
@@ -116,6 +120,12 @@ const char* to_string(DecodeStatus s);
 // Los TLV desconocidos se saltan; un TLV conocido con largo distinto al
 // esperado tambien se ignora (tolerante, para no romper extensiones).
 DecodeStatus decode_frame(const uint8_t* buf, size_t n, uint16_t expected_dev_id, Frame* out);
+
+// ---- Validacion semantica ----
+// decode_frame() garantiza que la trama esta BIEN FORMADA; esto comprueba que
+// los DATOS tengan sentido: FIX en 0..2 y, si hay fix, lat/lon dentro de rango.
+// Con FIX = 0 las coordenadas se ignoran, asi que no se revisan.
+bool telemetry_is_plausible(const Telemetry& t);
 
 // ---- Codificacion ----
 // Devuelven el largo escrito, o 0 si no entra en `cap` o los datos no son validos.
