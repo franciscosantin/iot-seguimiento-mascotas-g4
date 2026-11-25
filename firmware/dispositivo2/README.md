@@ -10,7 +10,8 @@ Estado: **en construccion**. Este README crece junto con el codigo.
 | CRC-16/CCITT-FALSE | hecho, con tests | `lib/crc16` |
 | Codec de tramas LoRa (decode/encode + validacion en 7 pasos) | hecho, con tests | `lib/frame_codec` |
 | Parser de flujo con re-sincronizacion (para RadioSim) | hecho, con tests | `lib/frame_codec/frame_stream.*` |
-| `ble_codec` (LOCATION/STATUS/COMMAND/ACK, little-endian) | pendiente | |
+| `ble_codec` (LOCATION/STATUS/COMMAND/ACK en little-endian, validacion de COMMAND, conversiones LoRa->BLE) | hecho, con tests | `lib/ble_codec` |
+| Helpers de bytes (big y little-endian) | hecho | `lib/bytes` |
 | `CollarLink` (dedup, online/offline, edad del fix) | pendiente | |
 | `CommandBridge` (ACK real, cola, timeouts) | pendiente | |
 | `IRadio` / `RadioSim` / `RadioLoRa`, `IBle` / `BleSim` / `BleNimBLE` | pendiente | |
@@ -25,7 +26,8 @@ Requisitos: `g++` (C++11) y `make`. No hace falta placa ni simulador.
 Compila `lib/` (logica pura, sin Arduino) con AddressSanitizer y UBSan y corre:
 
 - el CRC (incluye el vector `"123456789" -> 0x29B1`);
-- los **8 vectores oficiales** de la especificacion: decodifican con los campos
+- los **6 vectores oficiales del perfil BLE** (leer y volver a escribir los bytes);
+- los **8 vectores oficiales** de la especificacion LoRa: decodifican con los campos
   esperados y, al re-codificarlos, producen exactamente los mismos bytes;
 - un caso negativo por cada paso de validacion, TLV desconocidos y fuzzing
   (bytes al azar, tramas truncadas, falsos SYNC).
@@ -45,6 +47,10 @@ pendiente de configurar y de validar).
 | Buffers de tamano fijo (64 bytes), sin `malloc` ni `String` | Estabilidad |
 | El parser de flujo descarta **solo el primer byte** ante CRC invalido | Integridad (un falso SYNC no esconde una trama valida) |
 | Tests contra los bytes oficiales, casos negativos y fuzzing con sanitizers | Verificabilidad |
+| `ble_codec` solo arma/lee bytes: no usa Bluetooth. La parte que habla BLE de verdad sera una capa fina aparte | Independencia (BLE no se puede simular en Wokwi) |
+| COMMAND (de la app) exige largo exacto de 5 bytes y rangos antes de actuar | Entradas no confiables |
+| Posicion sin fix: lat/lon/ts en 0; datos absurdos (FIX=3, coordenadas fuera de rango) se rechazan | Integridad |
+| Conversiones con aritmetica de 64 bits y saturacion (nunca "dan la vuelta") | Estabilidad |
 
 ## Limitaciones conocidas
 
@@ -53,4 +59,7 @@ pendiente de configurar y de validar).
 - El parser de flujo no tiene timeout entre bytes: un encabezado falso con `LEN`
   grande retiene una trama real hasta completar `LEN` bytes. Con `RadioLoRa` no
   aplica (entrega paquetes completos); con `RadioSim` se resuelve al llegar mas bytes.
-- BLE y el hardware real no se pueden validar sin placa.
+- `ble_codec` valida el FORMATO de los bytes BLE, no el comportamiento de un
+  celular real conectado. BLE y el hardware real no se pueden validar sin placa.
+- El campo `ts` de LOCATION lo aporta quien llama; la unidad no tiene reloj con
+  fecha, asi que lo normal sera 0 (desconocido). A confirmar con la catedra.

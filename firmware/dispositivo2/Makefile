@@ -9,13 +9,14 @@
 CXX      ?= g++
 CXXFLAGS := -std=c++11 -Wall -Wextra -Werror -g -O1 \
             -fsanitize=address,undefined -fno-omit-frame-pointer
-INCLUDES := -Ilib/crc16 -Ilib/frame_codec -Itest/shim
+INCLUDES := -Ilib/bytes -Ilib/crc16 -Ilib/frame_codec -Ilib/ble_codec -Itest/shim
 
 LIB_SRC  := lib/crc16/crc16.cpp \
             lib/frame_codec/frame_codec.cpp \
-            lib/frame_codec/frame_stream.cpp
+            lib/frame_codec/frame_stream.cpp \
+            lib/ble_codec/ble_codec.cpp
 
-SUITES   := test_crc test_frame_codec test_frame_stream
+SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec
 BINS     := $(addprefix build/,$(SUITES))
 
 .PHONY: test clean

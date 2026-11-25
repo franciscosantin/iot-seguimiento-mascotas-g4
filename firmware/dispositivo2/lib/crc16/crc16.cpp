@@ -2,10 +2,8 @@
 
 namespace ob {
 
-// Version bit a bit, sin tabla: ahorra RAM/flash y la velocidad no importa 
+// Version bit a bit, sin tabla: ahorra RAM/flash y la velocidad no importa
 // con tramas de a lo sumo 64 bytes.
-// eficiencia con pocos recursos!!
-
 uint16_t crc16_ccitt_false(const uint8_t* data, size_t len) {
   uint16_t crc = 0xFFFF;
   for (size_t i = 0; i < len; ++i) {
