@@ -9,7 +9,7 @@
 CXX      ?= g++
 CXXFLAGS := -std=c++11 -Wall -Wextra -Werror -g -O1 \
             -fsanitize=address,undefined -fno-omit-frame-pointer
-INCLUDES := -Ilib/bytes -Ilib/crc16 -Ilib/frame_codec -Ilib/ble_codec -Ilib/collar_link -Ilib/command_bridge -Ilib/radio -Ilib/ble -Ilib/unit -Ilib/console -Itest/shim -Itest/support
+INCLUDES := -Ilib/bytes -Ilib/crc16 -Ilib/frame_codec -Ilib/ble_codec -Ilib/collar_link -Ilib/command_bridge -Ilib/radio -Ilib/ble -Ilib/unit -Ilib/console -Ilib/ui -Ilib/supervisor -Itest/shim -Itest/support
 
 LIB_SRC  := lib/crc16/crc16.cpp \
             lib/frame_codec/frame_codec.cpp \
@@ -21,9 +21,13 @@ LIB_SRC  := lib/crc16/crc16.cpp \
             lib/ble/ble_sim.cpp \
             lib/unit/unit.cpp \
             lib/console/console.cpp \
-            lib/console/dev_host.cpp
+            lib/console/dev_host.cpp \
+            lib/ui/ui_model.cpp \
+            lib/ui/ui.cpp \
+            lib/supervisor/boot_record.cpp \
+            lib/supervisor/supervisor.cpp
 
-SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec test_collar_link test_command_bridge test_sims test_unit test_console
+SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec test_collar_link test_command_bridge test_sims test_unit test_console test_ui test_supervisor
 BINS     := $(addprefix build/,$(SUITES))
 
 .PHONY: test clean check-main
@@ -33,9 +37,9 @@ BINS     := $(addprefix build/,$(SUITES))
 check-main: build/check_main
 	@./build/check_main
 
-build/check_main: src/main.cpp tools/arduino_stub/check_main.cpp $(LIB_SRC) $(wildcard lib/*/*.h) include/config.h
+build/check_main: src/main.cpp src/hw_ui.h tools/arduino_stub/check_main.cpp tools/arduino_stub/hw_ui_fake.cpp tools/arduino_stub/hw_system_fake.cpp $(LIB_SRC) $(wildcard lib/*/*.h) include/config.h
 	@mkdir -p build
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -Iinclude -Itools/arduino_stub src/main.cpp tools/arduino_stub/check_main.cpp $(LIB_SRC) -o $@
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -Iinclude -Isrc -Itools/arduino_stub src/main.cpp tools/arduino_stub/check_main.cpp tools/arduino_stub/hw_ui_fake.cpp tools/arduino_stub/hw_system_fake.cpp $(LIB_SRC) -o $@
 
 test: $(BINS) check-main
 	@for t in $(BINS); do \

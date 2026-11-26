@@ -10,6 +10,8 @@
 
 #include "../../test/vectors/lora_vectors.h"
 #include "frame_codec.h"
+#include "supervisor.h"
+#include "ui.h"
 
 using namespace ob;
 
@@ -44,6 +46,13 @@ size_t HardwareSerial::println(const char* s) {
 }
 unsigned long millis() { return g_now; }
 
+namespace ob {
+extern DisplaySim g_fake_display;
+extern LedSim g_fake_led;
+extern SystemSim g_fake_system;
+extern BuzzerSim g_fake_buzzer;
+}  // namespace ob
+
 // ---- Utilidades del banco ----
 static int g_failures = 0;
 static void expect(bool ok, const char* what) {
@@ -64,6 +73,7 @@ int main() {
   printf("check_main: ejecutando setup()/loop() de src/main.cpp con puertos falsos\n");
   setup();
   expect(out_has("Unidad Grupo 4 lista (DEV_ID 0x0401)"), "el banner muestra el grupo y el DEV_ID");
+  expect(out_has("arranque: causa=encendido"), "el arranque informa la causa del reinicio");
 
   type("connect\n");
   run(3);
@@ -74,6 +84,14 @@ int main() {
   run(5);
   expect(out_has("LOCATION lat=-34.6037220 lon=-58.3815920 fix=3d"), "telemetria por Serial2 -> LOCATION convertida");
   expect(out_has("collar=ONLINE"), "y el collar figura ONLINE en STATUS");
+
+  // La UI local sigue el estado: pantalla y LED. La pantalla se redibuja como mucho
+  // cada 500 ms, asi que hay que dejar correr el loop un rato.
+  run(30);
+  expect(strncmp(g_fake_display.last.line[0], "COLLAR ONLINE", 13) == 0, "la pantalla muestra COLLAR ONLINE");
+  expect(strncmp(g_fake_display.last.line[1], "Pos:", 4) == 0 && strstr(g_fake_display.last.line[1], "RECIENTE") != nullptr,
+         "la pantalla muestra la antiguedad de la posicion como RECIENTE");
+  expect(strncmp(g_fake_display.last.line[4], "App: conectada", 14) == 0, "la pantalla muestra la app conectada");
 
   // La app pide find_me: la unidad transmite por Serial2.
   g_console_out.clear();
@@ -97,6 +115,9 @@ int main() {
   }
   run(5);
   expect(out_has("COMMAND_ACK id=1 resultado=0 OK"), "el ACK real por Serial2 confirma el comando");
+  run(30);
+  expect(strstr(g_fake_display.last.line[3], "Buscar: CONFIRMADA") != nullptr, "la pantalla muestra la orden CONFIRMADA");
+  expect(g_fake_buzzer.rising_edges >= 1 && !g_fake_buzzer.on, "el buzzer sono por la confirmacion y quedo apagado");
 
   // Collar simulado por consola.
   g_console_out.clear();
@@ -122,6 +143,17 @@ int main() {
   g_now += 70000;
   loop();
   expect(out_has("collar=OFFLINE"), "70 s sin tramas validas -> STATUS con collar OFFLINE");
+  run(2);
+  expect(strncmp(g_fake_display.last.line[0], "COLLAR OFFLINE", 14) == 0, "la pantalla muestra COLLAR OFFLINE");
+
+  // Supervisor: el loop real alimenta el watchdog y deja latidos; con todo sano no reinicia.
+  expect(g_fake_system.feeds > 0, "loop() alimenta el watchdog en cada vuelta");
+  expect(g_fake_system.heartbeats >= 1, "el supervisor deja latidos de vida");
+  expect(g_fake_system.restarts == 0, "con la unidad sana no se pide ningun reinicio");
+  g_console_out.clear();
+  type("status\n");
+  run(3);
+  expect(out_has("supervisor: loops_lentos="), "status muestra los contadores del supervisor");
 
   printf(g_failures == 0 ? "check_main: OK\n" : "check_main: %d FALLAS\n", g_failures);
   return g_failures == 0 ? 0 : 1;

@@ -44,6 +44,8 @@ struct UnitStats {
   DecodeStatus last_reject;  // motivo del ultimo descarte (diagnostico)
   uint32_t ble_bad_writes;   // escrituras en COMMAND con largo distinto de 5
   uint32_t radio_tx_failed;  // la radio no pudo aceptar una trama
+  uint32_t radio_tx_ok;      // la radio acepto una trama
+  uint32_t radio_tx_fail_streak;  // fallas SEGUIDAS de envio (vuelve a 0 con un envio bueno)
   uint32_t location_published;
   uint32_t status_published;
 };

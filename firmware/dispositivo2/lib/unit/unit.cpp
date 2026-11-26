@@ -186,7 +186,13 @@ void Unit::publish_status(uint32_t now_ms) {
 void Unit::send_lora(const uint8_t* frame, size_t len) {
   // Si la radio no la acepta no se hace nada especial: el puente ya reintenta
   // y, si nunca sale, el comando termina en "sin respuesta" (3), no pendiente.
-  if (!radio_->send(frame, len)) ++stats_.radio_tx_failed;
+  if (radio_->send(frame, len)) {
+    ++stats_.radio_tx_ok;
+    stats_.radio_tx_fail_streak = 0;
+  } else {
+    ++stats_.radio_tx_failed;
+    ++stats_.radio_tx_fail_streak;
+  }
 }
 
 void Unit::notify_ble_ack(uint16_t ble_cmd_id, uint8_t result) {

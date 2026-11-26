@@ -10,6 +10,9 @@ RadioSim::RadioSim()
       rssi_dbm_(-90),
       snr_db_(7),
       send_fails_(false),
+      healthy_(true),
+      recover_ok_(true),
+      recover_calls_(0),
       tx_head_(0),
       tx_count_(0),
       sent_total_(0),
@@ -41,6 +44,14 @@ void RadioSim::set_link_quality(int8_t rssi_dbm, int8_t snr_db) {
 }
 
 void RadioSim::set_send_fails(bool fails) { send_fails_ = fails; }
+
+bool RadioSim::recover() {
+  ++recover_calls_;
+  if (!recover_ok_) return false;
+  healthy_ = true;       // un modulo reinicializado vuelve a estar sano...
+  send_fails_ = false;   // ...y a transmitir
+  return true;
+}
 
 size_t RadioSim::read(uint8_t* buf, size_t cap, RxInfo* info) {
   if (info != nullptr) {

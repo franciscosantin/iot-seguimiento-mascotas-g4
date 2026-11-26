@@ -42,7 +42,10 @@ Estado: **en construccion**. Este README crece junto con el codigo.
 | Consola de desarrollo: simula la app BLE y un collar por texto (`LineReader`, parser, formato, `DevHost`) | hecho, con tests | `lib/console` |
 | `config.h` (DEV_ID, pines, velocidades), `src/main.cpp` (pegamento Arduino), `platformio.ini`, `wokwi.toml`, `diagram.json` | escrito, **sin compilar con el toolchain real** | `include/`, `src/`, raiz |
 | Verificacion de `main.cpp` con un `Arduino.h` falso y puertos simulados | hecho (`make check-main`) | `tools/arduino_stub` |
-| UI (OLED/LED/buzzer) y watchdog | **pendiente** | |
+| Interfaz local: modelo puro (texto de pantalla, frescura de la posicion, patron de LED, sonidos) y controlador `Ui` | hecho, con tests | `lib/ui` |
+| Pantalla OLED SSD1306, LED y buzzer reales (`src/hw_ui.cpp`) | escrito, **sin compilar ni probar** (Adafruit SSD1306, Wire, LEDC) | `src/hw_ui.cpp` |
+| Supervisor (watchdog, salud de la radio y de la memoria, loop lento) y registro de arranques | hecho, con tests | `lib/supervisor` |
+| Watchdog de hardware, memoria libre y reinicio reales (`src/hw_system.cpp`) | escrito, **sin compilar ni probar** (`esp_task_wdt_*`, `esp_reset_reason`, memoria RTC) | `src/hw_system.cpp` |
 
 ## Como correr las pruebas
 
@@ -121,6 +124,20 @@ pendiente de configurar y de validar).
 | Trabajo acotado por vuelta del loop tambien en los puertos (maximo 64 bytes de cada uno) | Estabilidad |
 | El primer `CMD_ID` de LoRa sale de `esp_random()` en cada arranque (el collar ignora un CMD_ID repetido) | Interoperabilidad, Recuperacion tras reinicio |
 | `config.h` sin secretos (la unidad no habla con la nube); valores locales en `include/config_local.h`, fuera del repositorio | Secretos, Configurabilidad |
+| La pantalla muestra: estado del collar (ONLINE/OFFLINE/SIN DATOS), antiguedad de la posicion con una palabra (RECIENTE/VIEJA/MUY VIEJA), GPS, bateria, senal, y la ultima orden (enviando / CONFIRMADA / SIN RESPUESTA...) | Requisito de la variante: estado del collar, frescura y confirmacion visibles en la unidad |
+| "Reciente" no usa un numero fijo: es menos de la mitad de `T_offline` (que ya depende del intervalo y del modo ahorro) | Configurabilidad: se adapta solo a cualquier intervalo o collar en ahorro |
+| La pantalla se redibuja solo si el texto cambio y como mucho 2 veces por segundo; ademas se repinta cada 10 s aunque no cambie | Estabilidad (el I2C es lento y no debe quitarle tiempo a la radio) y Recuperacion (si el display se desconecta y vuelve, se arregla solo) |
+| El OLED es opcional: antes de dibujar se comprueba que conteste y el bus tiene un tope de espera de 20 ms | Tolerancia a fallas, Estado seguro (sin OLED la unidad sigue igual) |
+| Un solo LED: fijo = collar online con posicion reciente y fix; parpadeo lento = online pero la posicion envejece o no hay fix; parpadeo rapido = offline o sin datos. El pin solo se escribe cuando cambia | La unidad tiene un LED; Eficiencia |
+| Sonidos: 1 pitido = orden confirmada; 3 = orden rechazada/ocupada/sin respuesta; 1 largo = collar offline; 2 cortos = volvio online. Todos finitos (< 1,5 s) y con tope duro; nada suena al arrancar; se puede silenciar (`UI_BUZZER_ENABLED 0`) | Estado seguro (nunca queda sonando), Configurabilidad |
+| Watchdog de hardware de 10 s alimentado por el Supervisor en cada vuelta del loop. Si el programa se cuelga, la placa se reinicia sola | Recuperacion, Estabilidad |
+| Radio con fallas: tras 3 envios fallidos seguidos (o si el autodiagnostico del modulo falla) se reinicializa solo el modulo, con 5 s de pausa entre intentos. Despues de 3 intentos sin exito se reinicia toda la unidad. Un envio bueno borra los intentos | Recuperacion (primero lo mas barato) y Estado seguro (no insistir para siempre) |
+| Solo cuentan las fallas posteriores al ultimo intento de recuperacion | Evita reintentar sin parar por una racha vieja cuando nadie vuelve a transmitir |
+| Memoria libre por debajo de 20 KB en 3 revisiones seguidas (cada 10 s) -> reinicio controlado. Una bajada pasajera no reinicia | Estabilidad (uso acotado de recursos): reiniciar antes de quedarse sin memoria |
+| El firmware propio no usa memoria dinamica (buffers fijos); la vigilancia cubre las librerias de Arduino y de BLE | Estabilidad |
+| Anti-bucle de reinicios: un registro en memoria RTC cuenta los reinicios "rapidos" seguidos (la corrida anterior duro menos de 60 s). Con 3 o mas, la unidad entra en MODO DEGRADADO: sigue funcionando pero ya no se reinicia por memoria ni radio | Estado seguro y predecible: un bucle de reinicios con buzzer y radio cortada es peor que una unidad degradada |
+| Se registra la causa del reinicio y el ultimo motivo pedido por el firmware; se imprime al arrancar. Nunca incluye datos del usuario | Diagnostico, Secretos |
+| Se cuentan los loops lentos (mas de 500 ms) y el mayor tiempo de vuelta | Diagnostico: un loop lento deja a la radio sin leer |
 | La regla "datos absurdos" vive en un solo lugar (`telemetry_is_plausible`) y la usan `CollarLink` y `ble_codec` | Modularidad (sin duplicacion) |
 
 ### Reglas semanticas de la telemetria (decisiones de diseno del equipo)
@@ -180,6 +197,29 @@ Nada de esto se corrio todavia en Wokwi ni en una placa. Es lo que deberia funci
 Si algo no compila con el toolchain real (por ejemplo el `#include <esp_system.h>` que usa
 `esp_random()`, o los nombres de `Serial2.begin`), es **esperable**: nunca se probo ahi.
 
+### Que deberias ver con la interfaz (en Wokwi)
+
+- Al arrancar: OLED con `COLLAR SIN DATOS`, LED parpadeando rapido, sin sonido.
+- `connect` y `tel 1 2 85`: `COLLAR ONLINE`, `Pos: N s RECIENTE`, `GPS:3D Bat:85%`, `App: conectada`, el LED queda fijo y suenan 2 pitidos cortos.
+- `find 10` + `ack <id> 2 0`: `Buscar: enviando...` y despues `Buscar: CONFIRMADA` con 1 pitido. Sin `ack`, a los pocos segundos `SIN RESPUESTA` con 3 pitidos.
+- Dejar pasar el tiempo sin `tel`: `Pos: ... VIEJA` y luego `COLLAR OFFLINE` con 1 pitido largo.
+
+El `diagram.json` ya incluye OLED (SDA 21, SCL 22), LED (GPIO 2) y buzzer (GPIO 25). Los
+nombres de pines de las partes de Wokwi son **a verificar**: si Wokwi marca un error de
+conexion, corregilos desde su editor.
+
+Al arrancar se imprime `arranque: causa=encendido reinicios_rapidos=0 ultimo_motivo=0`, y `status`
+agrega una linea `supervisor: loops_lentos=... max_loop=...ms heap_min=... radio_recup=...`.
+Wokwi no sirve para probar el watchdog ni los reinicios por memoria: eso se prueba con los tests
+(`test_supervisor`) y, en la placa real, desconectando la radio.
+
+### Proyecto Wokwi publico: no poner datos privados
+
+Los proyectos gratuitos de Wokwi son **publicos**. Este repositorio no contiene claves ni
+identificadores reales (la unidad no habla con la nube). Antes de publicarlo: no copiar
+ahi `include/config_local.h`, ni UUID/MAC/claves reales de dispositivos, ni nombres
+personales en `author`. El `DEV_ID` de prueba (`0x0401`) es un valor de simulacion.
+
 ## Como pasar a hardware real
 
 `Unit` no sabe si debajo hay hardware o simuladores. `main.cpp` hoy instancia `RadioSim` y
@@ -221,6 +261,10 @@ reemplazan ahi, se pone `ALLOW_COLLAR_SIM 0` y la logica no cambia. `DEV_ID` sal
 - `main.cpp` usa `esp_random()` de `<esp_system.h>`: en versiones nuevas del framework (IDF 5)
   puede requerir `<esp_random.h>`. `platformio.ini` fija `espressif32@6.9.0`, pero no esta
   verificado.
+- `src/hw_ui.cpp` usa la API de LEDC de arduino-esp32 2.x (`ledcSetup`/`ledcAttachPin`/`ledcWriteTone`); en la version 3.x cambio. Tampoco se probo la libreria Adafruit SSD1306.
+- `src/hw_system.cpp` usa `esp_task_wdt_init(timeout, panic)` de ESP-IDF 4.4 (arduino-esp32 2.x); en ESP-IDF 5 recibe una estructura. Tampoco se verifico que el loop de Arduino pueda registrarse con `esp_task_wdt_add(nullptr)` ni que la memoria `RTC_NOINIT_ATTR` conserve el registro entre reinicios.
+- La radio real (`RadioLoRa`, pendiente) debe implementar `healthy()` y `recover()` de `IRadio`; hoy la simulada solo las finge. Sin eso el Supervisor no detecta una radio muerta que no recibe ordenes de enviar.
+- La unidad **todavia no envia `REQUEST_TELEMETRY`** al arrancar (la especificacion lo lista como origen "Unidad (arranque / BLE)"). Sin eso no conoce la version de firmware del collar hasta que este se reinicie. **A resolver** junto con la pregunta a la catedra: el `FW_VERSION` del perfil BLE, es el de la unidad o el del collar.
 - La consola de desarrollo no reemplaza a la app real: hasta que exista `BleNimBLE` el
   celular no ve esta unidad por Bluetooth.
 - Una escritura BLE vacia (largo 0) se descarta sin respuesta, y no frena a las siguientes.

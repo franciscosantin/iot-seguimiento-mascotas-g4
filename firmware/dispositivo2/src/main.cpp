@@ -17,7 +17,11 @@
 #include "config.h"
 #include "console.h"
 #include "dev_host.h"
+#include "hw_system.h"
+#include "hw_ui.h"
 #include "radio_sim.h"
+#include "supervisor.h"
+#include "ui.h"
 #include "unit.h"
 
 using namespace ob;
@@ -34,6 +38,8 @@ BleSim g_ble;
 SerialConsoleOut g_console_out;
 LineReader g_reader;
 Unit* g_unit = nullptr;
+Ui* g_ui = nullptr;
+Supervisor* g_sup = nullptr;
 DevHost* g_host = nullptr;
 
 // Tope de trabajo por vuelta: un puerto que nunca deja de entregar no frena a la unidad.
@@ -81,12 +87,20 @@ void pump_radio_tx() {
 
 void setup() {
   Serial.begin(CONSOLE_BAUD);
+  // Primero el watchdog y el registro de arranques: si algo mas adelante se cuelga, ya esta activo.
+  ISystem* sys = hw_system();
+  const BootRecord boot = hw_boot_record();
   Serial2.begin(RADIO_SIM_BAUD, SERIAL_8N1, RADIO_SIM_RX_PIN, RADIO_SIM_TX_PIN);
 
   // El collar recuerda el ultimo CMD_ID y no re-ejecuta uno repetido: conviene que
   // la unidad arranque cada vez con un valor distinto.
   static Unit unit(kDevId, &g_radio, &g_ble, static_cast<uint8_t>(esp_random()));
   static DevHost host(kDevId, &g_radio, &g_ble, &unit, &g_console_out, ALLOW_COLLAR_SIM != 0);
+  static Ui ui(hw_display(), hw_led(), hw_buzzer(), UI_BUZZER_ENABLED != 0);
+  g_ui = &ui;
+  static Supervisor sup(sys, &g_radio, boot_is_degraded(boot));
+  g_sup = &sup;
+  host.set_supervisor(&sup);
   g_unit = &unit;
   g_host = &host;
 
@@ -94,12 +108,22 @@ void setup() {
   snprintf(banner, sizeof(banner), "Unidad Grupo %d lista (DEV_ID 0x%04X). Escribi help.", UNIT_GROUP_NUMBER,
            static_cast<unsigned>(kDevId));
   Serial.println(banner);
+
+  // Diagnostico del arranque (sin datos del usuario).
+  char why[100];
+  snprintf(why, sizeof(why), "arranque: causa=%s reinicios_rapidos=%u ultimo_motivo=%u%s",
+           reset_cause_name(hw_reset_cause()), static_cast<unsigned>(boot.rapid_restarts),
+           static_cast<unsigned>(boot.last_reason), boot_is_degraded(boot) ? " MODO_DEGRADADO" : "");
+  Serial.println(why);
 }
 
 void loop() {
   pump_radio_rx();
   pump_console();
-  g_unit->tick(millis());          // TODA la logica: enlace, puente, offline, reintentos...
+  const uint32_t now = millis();
+  g_unit->tick(now);               // TODA la logica: enlace, puente, offline, reintentos...
+  g_ui->update(make_ui_input(*g_unit, g_ble.connected(), now));  // pantalla, LED y buzzer
+  g_sup->tick(now, g_unit->stats());  // watchdog, salud de la radio y de la memoria
   g_host->print_new_notifications();
   pump_radio_tx();
 }

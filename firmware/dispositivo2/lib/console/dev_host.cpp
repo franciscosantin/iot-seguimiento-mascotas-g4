@@ -12,6 +12,7 @@ DevHost::DevHost(uint16_t dev_id, RadioSim* radio, BleSim* ble, const Unit* unit
     : dev_id_(dev_id),
       radio_(radio),
       ble_(ble),
+      sup_(nullptr),
       unit_(unit),
       out_(out),
       allow_collar_sim_(allow_collar_sim),
@@ -166,6 +167,16 @@ void DevHost::print_status() {
            static_cast<unsigned long>(bs.failed), static_cast<unsigned long>(bs.timeouts),
            static_cast<unsigned long>(bs.rejected_invalid + bs.rejected_busy));
   say(msg);
+  if (sup_ != nullptr) {
+    const SupervisorStats& ss = sup_->stats();
+    snprintf(msg, sizeof(msg),
+             "supervisor: loops_lentos=%lu max_loop=%lums heap_min=%lu radio_recup=%lu reinicios_pedidos=%lu%s",
+             static_cast<unsigned long>(ss.slow_loops), static_cast<unsigned long>(ss.max_loop_ms),
+             static_cast<unsigned long>(ss.min_free_heap == 0xFFFFFFFFu ? 0 : ss.min_free_heap),
+             static_cast<unsigned long>(ss.radio_recoveries), static_cast<unsigned long>(ss.restarts_requested),
+             sup_->degraded() ? " MODO_DEGRADADO" : "");
+    say(msg);
+  }
 }
 
 }  // namespace ob

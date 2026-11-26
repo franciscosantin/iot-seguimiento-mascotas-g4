@@ -645,6 +645,28 @@ static void test_random_chaos_never_breaks_invariants(void) {
   }
 }
 
+static void test_radio_tx_ok_and_failure_streak_are_counted(void) {
+  Rig r;
+  r.ble.set_connected(true);
+  collar_sends(r, tel(1));                  // collar con escucha continua: se transmite de inmediato
+  r.unit.tick(1000);
+  r.radio.set_send_fails(true);
+  const uint8_t cmd[5] = {1, 0, kBleOpFindMe, 10, 0};
+  r.ble.write_command(cmd, sizeof(cmd));
+  for (uint32_t t = 2000; t < 6000; t += 100) r.unit.tick(t);   // reintenta y falla
+  TEST_ASSERT_TRUE(r.unit.stats().radio_tx_fail_streak >= 2);
+  TEST_ASSERT_EQUAL_UINT32(0, r.unit.stats().radio_tx_ok);
+  TEST_ASSERT_EQUAL_UINT32(r.unit.stats().radio_tx_failed, r.unit.stats().radio_tx_fail_streak);
+
+  r.radio.set_send_fails(false);                                 // un envio bueno corta la racha
+  const uint8_t cmd2[5] = {2, 0, kBleOpFindMe, 5, 0};
+  r.ble.write_command(cmd2, sizeof(cmd2));
+  for (uint32_t t = 6000; t < 8000; t += 100) r.unit.tick(t);
+  TEST_ASSERT_TRUE(r.unit.stats().radio_tx_ok >= 1);
+  TEST_ASSERT_EQUAL_UINT32(0, r.unit.stats().radio_tx_fail_streak);
+  TEST_ASSERT_TRUE(r.unit.stats().radio_tx_failed >= 2);         // el total no se borra
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_first_tick_publishes_valid_initial_values);
@@ -670,5 +692,6 @@ int main(void) {
   RUN_TEST(test_collar_goes_offline_and_back_online);
   RUN_TEST(test_whole_flow_survives_millis_wraparound);
   RUN_TEST(test_random_chaos_never_breaks_invariants);
+  RUN_TEST(test_radio_tx_ok_and_failure_streak_are_counted);
   return UNITY_END();
 }

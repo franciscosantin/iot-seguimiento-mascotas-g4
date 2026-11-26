@@ -35,6 +35,43 @@ constexpr uint16_t kDevId = static_cast<uint16_t>((UNIT_GROUP_NUMBER << 8) | UNI
 #define RADIO_SIM_TX_PIN 17
 #endif
 
+// ---- Interfaz local (OLED SSD1306 por I2C, LED de estado, buzzer) ----
+// Pines por defecto del ESP32 (la placa Wemos D1 R32 usa los mismos I2C: SDA 21, SCL 22).
+#ifndef OLED_SDA_PIN
+#define OLED_SDA_PIN 21
+#endif
+#ifndef OLED_SCL_PIN
+#define OLED_SCL_PIN 22
+#endif
+#ifndef OLED_I2C_ADDR
+#define OLED_I2C_ADDR 0x3C
+#endif
+#define OLED_WIDTH 128
+#define OLED_HEIGHT 64
+#ifndef UI_LED_PIN
+#define UI_LED_PIN 2  // LED integrado de la mayoria de las placas ESP32
+#endif
+#ifndef UI_BUZZER_PIN
+#define UI_BUZZER_PIN 25
+#endif
+#ifndef UI_BUZZER_FREQ_HZ
+#define UI_BUZZER_FREQ_HZ 2000
+#endif
+#ifndef UI_BUZZER_LEDC_CHANNEL
+#define UI_BUZZER_LEDC_CHANNEL 0
+#endif
+// 0 = silencia el buzzer (la pantalla y el LED siguen funcionando).
+#ifndef UI_BUZZER_ENABLED
+#define UI_BUZZER_ENABLED 1
+#endif
+
+// ---- Supervision ----
+// Si loop() no alimenta al watchdog de hardware en este tiempo, la placa se reinicia.
+// Debe ser MUCHO mayor que la vuelta mas lenta posible (el Supervisor cuenta las lentas).
+#ifndef WATCHDOG_TIMEOUT_S
+#define WATCHDOG_TIMEOUT_S 10
+#endif
+
 // ---- Consola de desarrollo (monitor serie USB) ----
 #ifndef CONSOLE_BAUD
 #define CONSOLE_BAUD 115200

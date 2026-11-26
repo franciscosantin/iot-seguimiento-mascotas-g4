@@ -33,6 +33,14 @@ class IRadio {
   // Transmite UNA trama completa (ya con CRC). Devuelve false si la radio no
   // pudo aceptarla (ocupada, error, trama demasiado larga).
   virtual bool send(const uint8_t* frame, size_t len) = 0;
+
+  // Autodiagnostico del modulo (la radio real puede leer un registro fijo; si
+  // contesta cualquier otra cosa, el modulo se colgo o se desconecto). Una radio
+  // simulada siempre esta sana. Lo consulta el Supervisor cada tanto.
+  virtual bool healthy() { return true; }
+
+  // Reinicializa el modulo sin reiniciar toda la unidad. true si quedo operativo.
+  virtual bool recover() { return true; }
 };
 
 }  // namespace ob

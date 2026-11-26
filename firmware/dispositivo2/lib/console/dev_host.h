@@ -14,6 +14,7 @@
 #include "ble_sim.h"
 #include "console.h"
 #include "radio_sim.h"
+#include "supervisor.h"
 #include "unit.h"
 
 namespace ob {
@@ -29,6 +30,9 @@ class DevHost {
   // `allow_collar_sim`: si es false, los comandos que fingen ser el collar
   // (tel, reboot, ack, rx) se rechazan. En una compilacion de produccion no
   // deben poder inyectar tramas.
+  // Opcional: muestra los contadores del Supervisor en `status`.
+  void set_supervisor(const Supervisor* s) { sup_ = s; }
+
   DevHost(uint16_t dev_id, RadioSim* radio, BleSim* ble, const Unit* unit, IConsoleOut* out,
           bool allow_collar_sim);
 
@@ -47,6 +51,7 @@ class DevHost {
   uint16_t dev_id_;
   RadioSim* radio_;
   BleSim* ble_;
+  const Supervisor* sup_;
   const Unit* unit_;
   IConsoleOut* out_;
   bool allow_collar_sim_;
