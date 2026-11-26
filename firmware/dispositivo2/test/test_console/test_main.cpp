@@ -378,11 +378,17 @@ static void test_console_drives_a_find_me_end_to_end(void) {
   TEST_ASSERT_FALSE(b.out.has("COMMAND_ACK"));  // todavia no: nada de "ok" optimista
 
   // La unidad transmitio el comando por la radio; el "collar" lo confirma.
+  // Antes salio el REQUEST_TELEMETRY de la unidad (el collar de la consola no informa su
+  // version fuera de un reinicio): se descarta y se busca el FIND_ME.
   uint8_t sent[kMaxFrameLen];
   size_t n = 0;
-  TEST_ASSERT_TRUE(b.radio.take_sent(sent, sizeof(sent), &n));
   Frame f;
-  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, decode_frame(sent, n, LORA_TEST_DEV_ID, &f));
+  bool found = false;
+  while (!found && b.radio.take_sent(sent, sizeof(sent), &n)) {
+    TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, decode_frame(sent, n, LORA_TEST_DEV_ID, &f));
+    found = f.command.cmd_code == kCmdFindMe;
+  }
+  TEST_ASSERT_TRUE(found);
   char line[40];
   snprintf(line, sizeof(line), "ack %u %u 0", static_cast<unsigned>(f.command.cmd_id),
            static_cast<unsigned>(f.command.cmd_code));

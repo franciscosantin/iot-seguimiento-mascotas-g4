@@ -37,7 +37,11 @@ Estado: **en construccion**. Este README crece junto con el codigo.
 | `IRadio` + `RadioSim` (radio simulada en memoria, con inyeccion de fallas) | hecho, con tests | `lib/radio` |
 | `IBle` + `BleSim` (la "app" simulada: conecta, escribe COMMAND, recibe notificaciones) | hecho, con tests | `lib/ble` |
 | `Unit` (une radio -> enlace -> puente -> BLE; un solo `tick()` llama a todos los `poll()`) | hecho, con tests contra los simuladores | `lib/unit` |
-| `RadioLoRa` (driver real SX1278) y `BleNimBLE` (BLE real) | **pendiente** (necesitan la placa o librerias de Arduino) | |
+| `RadioLoRa` (logica del driver: half-duplex, cola de 4 paquetes, TX sin bloquear con timeout 1 s, `healthy()`/`recover()`) sobre la interfaz `ILoRaChip`, con chip falso | hecho, con tests | `lib/radio/radio_lora.*`, `lib/radio/lora_chip.h` |
+| Acceso real al SX1278 con RadioLib (`Sx1278Chip`) | escrito, **sin compilar ni probar** (solo con `UNIT_REAL_HW=1`) | `src/radio_sx1278.cpp` |
+| Perfil BLE puro (UUIDs, nombre `OB-XXXX`, version de firmware) y cola de escrituras de la app (`BleWriteInbox`, compartida con `BleSim`) | hecho, con tests | `lib/ble/ble_profile.*`, `lib/ble/ble_inbox.*` |
+| BLE real con NimBLE (`BleNimBLE`: servicio, notificaciones, un solo central, re-publicidad al desconectar) | escrito, **sin compilar ni probar** (solo con `UNIT_REAL_HW=1`) | `src/ble_nimble.*` |
+| `REQUEST_TELEMETRY` de la unidad (pide la version del collar si no la conoce; 3 intentos, 30 s entre ellos) | hecho, con tests | `lib/unit` |
 | Adaptador serie para Wokwi (`Serial2` <-> `RadioSim`) | escrito en `src/main.cpp`, sin probar en Wokwi | `src/main.cpp` |
 | Consola de desarrollo: simula la app BLE y un collar por texto (`LineReader`, parser, formato, `DevHost`) | hecho, con tests | `lib/console` |
 | `config.h` (DEV_ID, pines, velocidades), `src/main.cpp` (pegamento Arduino), `platformio.ini`, `wokwi.toml`, `diagram.json` | escrito, **sin compilar con el toolchain real** | `include/`, `src/`, raiz |
@@ -160,7 +164,7 @@ collar esta caido: su CRC era valido, asi que cuenta como "esta vivo".
 | LAT/LON fuera de rango con `FIX` = 1 o 2 | Rechazar | Posicion imposible. Integridad |
 | Bits reservados de `FLAGS` (5-7) en 1 | **Rechazar** (cuenta en `reserved_flag_frames`) | La especificacion los fija en 0. Un emisor que incumple el contrato pudo interpretar mal el resto de la trama: mejor perder esa posicion que mostrarla como cierta. Ademas el defecto se ve en la primera prueba cruzada entre grupos en vez de quedar oculto. Integridad, Interoperabilidad (comprobacion), Diagnostico |
 | `REINICIO` = 1 sin `FW_VERSION` | **Rechazar** (cuenta en `reboot_without_fw_frames`) | La especificacion exige el TLV. Rechazar sin ningun efecto: no se limpia el historial ni el intervalo. Costo conocido: un collar que siempre lo omite pierde sus 3 tramas de reinicio y luego funciona normal. Integridad |
-| Respuesta a `REQUEST_TELEMETRY` sin `FW_VERSION` | No se comprueba | La unidad no distingue esa telemetria de una normal. **Limitacion** |
+| Respuesta a `REQUEST_TELEMETRY` sin `FW_VERSION` | No se comprueba | La unidad no distingue esa telemetria de una normal; solo se rechaza un REINICIO sin FW. **Limitacion** |
 | Version de firmware | La de la ultima trama aceptada que la trajo | Toda trama REINICIO aceptada la trae, asi que tras un reinicio se actualiza sola. Integridad |
 | TLV conocido repetido | Gana el **ultimo**; sin rechazar | La especificacion no lo define; caso que un collar bien hecho no produce. Se documenta para que sea predecible. Verificabilidad |
 | TLV conocido con largo distinto al esperado | Se ignora | Igual que los desconocidos. Interoperabilidad |
@@ -222,10 +226,37 @@ personales en `author`. El `DEV_ID` de prueba (`0x0401`) es un valor de simulaci
 
 ## Como pasar a hardware real
 
-`Unit` no sabe si debajo hay hardware o simuladores. `main.cpp` hoy instancia `RadioSim` y
-`BleSim`; cuando existan `RadioLoRa` y `BleNimBLE` (que implementan `IRadio` e `IBle`) se
-reemplazan ahi, se pone `ALLOW_COLLAR_SIM 0` y la logica no cambia. `DEV_ID` sale de
-`include/config.h`, nunca esta fijo en la logica.
+`Unit`, `Ui` y `Supervisor` no saben si debajo hay hardware o simuladores. `main.cpp` tiene DOS modos
+(`UNIT_REAL_HW` en `config.h`):
+
+| | `esp32dev` (por defecto) | `esp32real` |
+| --- | --- | --- |
+| Radio | `RadioSim` por UART2 (Wokwi) | `RadioLoRa` + `Sx1278Chip` (RadioLib) |
+| Bluetooth | `BleSim` | `BleNimBLE` |
+| Consola `tel`/`ack`/... | si (`ALLOW_COLLAR_SIM` 1) | **no** (se fuerza 0; con 1 no compila) |
+
+Compilar la placa real: `pio run -e esp32real`. **Nunca se compilo**: RadioLib 6.6.0 y NimBLE-Arduino 1.4.1
+son versiones sin verificar y los nombres de la API se escribieron de memoria.
+Antes de cablear, verificar los pines `LORA_CS_PIN/DIO0/RST` de `config.h` contra la placa.
+
+Decisiones de diseno del driver (`RadioLoRa`), por requisito no funcional:
+- **Half-duplex y sin bloquear nunca** (rendimiento/fiabilidad): enviar arranca la transmision y el
+  `loop()` sigue; si no termina en 1 s se da por fallida y se vuelve a escuchar. Un paquete que ya
+  llego se guarda antes de pasar a transmitir.
+- **Cola de 4 paquetes de hasta 64 B, sin malloc** (memoria acotada): si se llena se pierde el mas
+  nuevo y se cuenta (`rx_overflow`). CRC fisico malo o paquete demasiado largo: se descarta y se cuenta.
+- **`healthy()`/`recover()`** reales (autotest del registro de version del chip y reconfiguracion):
+  el `Supervisor` los usa para recuperar una radio muerta antes de reiniciar la placa.
+
+Decisiones del BLE:
+- La cola de escrituras de la app (`BleWriteInbox`) es la misma que usa `BleSim`, sin bloqueos propios;
+  `BleNimBLE` la rodea con una seccion critica (la pila BLE corre en otra tarea). Asi la cola se prueba
+  en la PC y lo no probado es una linea.
+- Un solo central: si llega un segundo se lo desconecta; al caerse el conectado se descartan sus
+  escrituras pendientes y se vuelve a publicitar.
+- Nombre `OB-` + ultimos 4 hex **en mayuscula** del UID (MAC Bluetooth). Mayuscula/minuscula: a confirmar.
+- La caracteristica `FW_VERSION` informa el firmware **de la unidad** (`UNIT_FW_*`, hoy 1.0.0), no el del
+  collar. A confirmar con la catedra.
 
 ## Limitaciones conocidas
 
@@ -263,12 +294,26 @@ reemplazan ahi, se pone `ALLOW_COLLAR_SIM 0` y la logica no cambia. `DEV_ID` sal
   verificado.
 - `src/hw_ui.cpp` usa la API de LEDC de arduino-esp32 2.x (`ledcSetup`/`ledcAttachPin`/`ledcWriteTone`); en la version 3.x cambio. Tampoco se probo la libreria Adafruit SSD1306.
 - `src/hw_system.cpp` usa `esp_task_wdt_init(timeout, panic)` de ESP-IDF 4.4 (arduino-esp32 2.x); en ESP-IDF 5 recibe una estructura. Tampoco se verifico que el loop de Arduino pueda registrarse con `esp_task_wdt_add(nullptr)` ni que la memoria `RTC_NOINIT_ATTR` conserve el registro entre reinicios.
-- La radio real (`RadioLoRa`, pendiente) debe implementar `healthy()` y `recover()` de `IRadio`; hoy la simulada solo las finge. Sin eso el Supervisor no detecta una radio muerta que no recibe ordenes de enviar.
-- La unidad **todavia no envia `REQUEST_TELEMETRY`** al arrancar (la especificacion lo lista como origen "Unidad (arranque / BLE)"). Sin eso no conoce la version de firmware del collar hasta que este se reinicie. **A resolver** junto con la pregunta a la catedra: el `FW_VERSION` del perfil BLE, es el de la unidad o el del collar.
-- La consola de desarrollo no reemplaza a la app real: hasta que exista `BleNimBLE` el
-  celular no ve esta unidad por Bluetooth.
+- `Sx1278Chip` (RadioLib) y `BleNimBLE` (NimBLE) nunca se compilaron ni se probaron con hardware. La logica que los usa (`RadioLoRa`, `BleWriteInbox`, `ble_profile`) si esta probada en la PC con un chip falso. Cosas a verificar con placa: DIO0 por polling, tiempos reales de TX/RX, el autotest del registro 0x42, que `onWrite` entregue el valor completo, la sintaxis de `onConnect` (1.4.x), los intervalos de publicidad.
+- Wokwi **no** simula LoRa SX1278 ni BLE: el modo `esp32real` solo se puede probar con la placa.
+- `REQUEST_TELEMETRY`: la unidad lo envia tras una telemetria ACEPTADA si no conoce la version del collar (max 3 veces, 30 s entre intentos). Su ACK lo consume la unidad y no llega a la app. En Wokwi, `tel` hace que salga ese pedido por Serial2 porque el collar de desarrollo solo manda FW al reiniciarse (como el vector oficial).
+- La consola de desarrollo no reemplaza a la app real; el BLE real (`BleNimBLE`) existe pero sin probar.
 - Una escritura BLE vacia (largo 0) se descarta sin respuesta, y no frena a las siguientes.
 - `ble_codec` valida el FORMATO de los bytes BLE, no el comportamiento de un
   celular real conectado. BLE y el hardware real no se pueden validar sin placa.
 - El campo `ts` de LOCATION lo aporta quien llama; la unidad no tiene reloj con
   fecha, asi que lo normal sera 0 (desconocido). A confirmar con la catedra.
+
+## Preguntas para la catedra
+
+1. Un grupo que manda bits reservados o REINICIO sin `FW_VERSION`: la unidad **rechaza** la trama. Se acepta o se tolera? (cambio: 2 lineas en `telemetry_is_plausible`).
+2. `FW_VERSION` del perfil BLE: version de la unidad o del collar? (hoy: la de la unidad).
+3. `ts` de LOCATION: la unidad no tiene fecha; hoy envia 0.
+4. Frecuencia de refresco de STATUS (hoy 10 s) y tiempos de reintento/timeout de comandos.
+5. Nombre BLE: hex en mayuscula o minuscula.
+
+## Wokwi web (paquete plano)
+
+`python tools/make_wokwi_package.py` genera `wokwi_package/` con todo en una sola carpeta (`sketch.ino`,
+`.h`/`.cpp`, `diagram.json`, `libraries.txt`) para pegar en un proyecto ESP32 de wokwi.com. No se pudo
+probar en Wokwi desde donde se escribio: es posible que haga falta algun ajuste en el primer intento.

@@ -33,6 +33,16 @@ static Telemetry tel(uint16_t seq, uint8_t flags = 0x06) {  // 3D + escucha cont
   t.lon_e6 = -58381592;
   t.battery_pct = 85;
   t.fix_age_s = 2;
+  t.has_fw_version = true;  // por defecto el collar informa su version: la unidad no necesita pedirla
+  t.fw_major = 1;
+  return t;
+}
+
+// Telemetria de un collar que NO informa su version (la unidad debe pedirla).
+static Telemetry tel_nofw(uint16_t seq, uint8_t flags = 0x06) {
+  Telemetry t = tel(seq, flags);
+  t.has_fw_version = false;
+  t.fw_major = 0;
   return t;
 }
 
@@ -667,6 +677,147 @@ static void test_radio_tx_ok_and_failure_streak_are_counted(void) {
   TEST_ASSERT_TRUE(r.unit.stats().radio_tx_failed >= 2);         // el total no se borra
 }
 
+// =====================================================================
+// REQUEST_TELEMETRY propio
+// =====================================================================
+static bool take_frame(Rig& r, Frame* f) {
+  uint8_t b[kMaxFrameLen];
+  size_t n = 0;
+  if (!r.radio.take_sent(b, sizeof(b), &n)) return false;
+  return decode_frame(b, n, LORA_TEST_DEV_ID, f) == DecodeStatus::Ok;
+}
+
+static void test_unit_requests_telemetry_when_the_collar_fw_is_unknown(void) {
+  Rig r;
+  collar_sends(r, tel_nofw(1));
+  r.unit.tick(1000);
+  Frame f;
+  TEST_ASSERT_TRUE(take_frame(r, &f));
+  TEST_ASSERT_EQUAL_UINT8(FrameType::Command, f.type);
+  TEST_ASSERT_EQUAL_UINT8(kCmdRequestTelemetry, f.command.cmd_code);
+  TEST_ASSERT_EQUAL_UINT8(0, f.command.plen);
+  TEST_ASSERT_EQUAL_UINT32(1, r.unit.stats().telemetry_requests_sent);
+  TEST_ASSERT_FALSE(take_frame(r, &f));   // una sola
+}
+
+static void test_no_request_when_the_fw_is_already_known(void) {
+  Rig r;
+  collar_sends(r, tel(1));                // trae FW_VERSION
+  r.unit.tick(1000);
+  Frame f;
+  TEST_ASSERT_FALSE(take_frame(r, &f));
+  TEST_ASSERT_EQUAL_UINT32(0, r.unit.stats().telemetry_requests_sent);
+}
+
+static void test_request_is_retried_with_spacing_and_capped(void) {
+  Rig r;
+  uint32_t now = 1000;
+  uint16_t seq = 1;
+  // el collar nunca informa su version: se pide, se espera, se pide... hasta el tope
+  for (int i = 0; i < 20; ++i) {
+    collar_sends(r, tel_nofw(seq++));
+    r.unit.tick(now);
+    now += 10000;                           // una telemetria cada 10 s
+  }
+  TEST_ASSERT_EQUAL_UINT32(kMaxFwRequests, r.unit.stats().telemetry_requests_sent);
+  // separados: 30 s entre pedidos (telemetria cada 10 s -> un pedido cada 3-4 telemetrias)
+  Frame f;
+  uint32_t seen = 0;
+  while (take_frame(r, &f)) ++seen;
+  TEST_ASSERT_EQUAL_UINT32(kMaxFwRequests, seen);
+}
+
+static void test_request_is_not_sent_before_the_retry_interval(void) {
+  Rig r;
+  collar_sends(r, tel_nofw(1));
+  r.unit.tick(1000);
+  collar_sends(r, tel_nofw(2));
+  r.unit.tick(1000 + kFwRequestRetryMs - 1);
+  TEST_ASSERT_EQUAL_UINT32(1, r.unit.stats().telemetry_requests_sent);
+  collar_sends(r, tel_nofw(3));
+  r.unit.tick(1000 + kFwRequestRetryMs);
+  TEST_ASSERT_EQUAL_UINT32(2, r.unit.stats().telemetry_requests_sent);
+}
+
+static void test_learning_the_fw_stops_the_requests(void) {
+  Rig r;
+  collar_sends(r, tel_nofw(1));
+  r.unit.tick(1000);
+  Telemetry answer = tel(2);                // la respuesta trae FW_VERSION
+  answer.fw_major = 2; answer.fw_minor = 1; answer.fw_patch = 7;
+  collar_sends(r, answer);
+  r.unit.tick(2000);
+  uint8_t fw[3] = {0, 0, 0};
+  TEST_ASSERT_TRUE(r.unit.link().fw_version(fw));
+  TEST_ASSERT_EQUAL_UINT8(2, fw[0]);
+  collar_sends(r, tel_nofw(3));             // ya no hace falta pedir
+  r.unit.tick(2000 + 10 * kFwRequestRetryMs);
+  TEST_ASSERT_EQUAL_UINT32(1, r.unit.stats().telemetry_requests_sent);
+}
+
+static void test_ack_of_our_request_never_reaches_the_app_or_the_bridge(void) {
+  Rig r;
+  r.ble.set_connected(true);
+  collar_sends(r, tel_nofw(1));
+  r.unit.tick(1000);
+  Frame f;
+  TEST_ASSERT_TRUE(take_frame(r, &f));
+  collar_acks(r, f.command.cmd_id, kCmdRequestTelemetry, kAckOk);
+  r.unit.tick(1100);
+  TEST_ASSERT_EQUAL_UINT32(1, r.unit.stats().telemetry_requests_acked);
+  TEST_ASSERT_EQUAL_UINT32(0, r.unit.bridge().stats().stale_acks);  // no ensucia los contadores del puente
+  uint16_t id; uint8_t result;
+  TEST_ASSERT_FALSE(app_gets_ack(r, &id, &result));                 // y la app no recibe nada
+}
+
+static void test_request_does_not_steal_the_ack_of_an_app_command(void) {
+  Rig r;
+  r.ble.set_connected(true);
+  collar_sends(r, tel_nofw(1));
+  r.unit.tick(1000);
+  Frame req;
+  TEST_ASSERT_TRUE(take_frame(r, &req));
+  app_writes(r, 9, kBleOpFindMe, 10);
+  r.unit.tick(1100);
+  Frame cmd;
+  TEST_ASSERT_TRUE(take_frame(r, &cmd));
+  TEST_ASSERT_TRUE(cmd.command.cmd_id != req.command.cmd_id);       // CMD_ID distintos
+  collar_acks(r, cmd.command.cmd_id, kCmdFindMe, kAckOk);
+  r.unit.tick(1200);
+  uint16_t id = 0; uint8_t result = 9;
+  TEST_ASSERT_TRUE(app_gets_ack(r, &id, &result));
+  TEST_ASSERT_EQUAL_UINT16(9, id);
+  TEST_ASSERT_EQUAL_UINT8(0, result);
+}
+
+static void test_no_request_for_invalid_or_duplicate_telemetry(void) {
+  Rig r;
+  uint8_t b[kMaxFrameLen];
+  // CRC valido pero bits reservados en 1: se rechaza y no justifica gastar el canal
+  const size_t n = raw_telemetry(b, LORA_TEST_DEV_ID, 1, 0xE6, -34603722, -58381592, 85, 2, nullptr, 0);
+  r.radio.feed(b, n);
+  r.unit.tick(1000);
+  TEST_ASSERT_EQUAL_UINT32(0, r.unit.stats().telemetry_requests_sent);
+  collar_sends(r, tel_nofw(5));
+  r.unit.tick(2000);
+  TEST_ASSERT_EQUAL_UINT32(1, r.unit.stats().telemetry_requests_sent);
+  collar_sends(r, tel_nofw(5));            // duplicada
+  r.unit.tick(2000 + kFwRequestRetryMs + 1);
+  TEST_ASSERT_EQUAL_UINT32(1, r.unit.stats().telemetry_requests_sent);
+}
+
+static void test_a_failing_radio_does_not_make_the_unit_retry_requests_endlessly(void) {
+  Rig r;
+  r.radio.set_send_fails(true);
+  uint32_t now = 1000;
+  for (uint16_t i = 1; i < 50; ++i) {
+    collar_sends(r, tel_nofw(i));
+    r.unit.tick(now);
+    now += 5000;
+  }
+  TEST_ASSERT_TRUE(r.unit.stats().telemetry_requests_sent <= kMaxFwRequests);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_first_tick_publishes_valid_initial_values);
@@ -693,5 +844,14 @@ int main(void) {
   RUN_TEST(test_whole_flow_survives_millis_wraparound);
   RUN_TEST(test_random_chaos_never_breaks_invariants);
   RUN_TEST(test_radio_tx_ok_and_failure_streak_are_counted);
+  RUN_TEST(test_unit_requests_telemetry_when_the_collar_fw_is_unknown);
+  RUN_TEST(test_no_request_when_the_fw_is_already_known);
+  RUN_TEST(test_request_is_retried_with_spacing_and_capped);
+  RUN_TEST(test_request_is_not_sent_before_the_retry_interval);
+  RUN_TEST(test_learning_the_fw_stops_the_requests);
+  RUN_TEST(test_ack_of_our_request_never_reaches_the_app_or_the_bridge);
+  RUN_TEST(test_request_does_not_steal_the_ack_of_an_app_command);
+  RUN_TEST(test_no_request_for_invalid_or_duplicate_telemetry);
+  RUN_TEST(test_a_failing_radio_does_not_make_the_unit_retry_requests_endlessly);
   return UNITY_END();
 }

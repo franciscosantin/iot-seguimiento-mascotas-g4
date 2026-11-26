@@ -10,11 +10,10 @@
 #include <stdint.h>
 
 #include "ble.h"
+#include "ble_inbox.h"
 
 namespace ob {
 
-constexpr uint8_t kBleSimWriteSlots = 4;   // escrituras de la app pendientes
-constexpr size_t kBleSimWriteMax = 32;     // bytes guardados por escritura
 constexpr uint8_t kBleSimAckSlots = 8;     // COMMAND_ACK pendientes de retirar
 
 class BleSim : public IBle {
@@ -57,10 +56,7 @@ class BleSim : public IBle {
   bool has_location_;
   bool has_status_;
 
-  uint8_t writes_[kBleSimWriteSlots][kBleSimWriteMax];
-  size_t write_len_[kBleSimWriteSlots];
-  uint8_t write_head_;
-  uint8_t write_count_;
+  BleWriteInbox inbox_;  // la misma cola que usa el BLE real
 
   uint8_t acks_[kBleSimAckSlots][kBleAckLen];
   uint8_t ack_head_;

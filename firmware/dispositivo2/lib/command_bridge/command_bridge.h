@@ -99,6 +99,11 @@ class CommandBridge {
   // Llamar en cada vuelta del loop(): reintentos y timeouts.
   void poll(uint32_t now_ms, const BridgeContext& ctx);
 
+  // Reserva un CMD_ID de LoRa para un comando que la unidad envia POR SU CUENTA
+  // (por ejemplo REQUEST_TELEMETRY): sale del mismo contador, asi no se repite
+  // con los de la app.
+  uint8_t reserve_lora_id() { return alloc_lora_id(); }
+
   uint8_t pending() const { return count_; }
   const LastCommand& last() const { return last_; }
   const BridgeStats& stats() const { return stats_; }

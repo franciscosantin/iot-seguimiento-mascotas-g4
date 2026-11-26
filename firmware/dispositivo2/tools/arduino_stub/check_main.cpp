@@ -97,13 +97,23 @@ int main() {
   g_console_out.clear();
   type("find 10\n");
   run(5);
-  expect(g_radio_out.size() >= kMinFrameLen && g_radio_out[0] == 0xAA && g_radio_out[1] == 0x55,
-         "find_me sale por Serial2 como trama LoRa");
+  // La unidad transmitio dos cosas: su REQUEST_TELEMETRY (no conocia la version de
+  // firmware del collar) y el FIND_ME. Se leen las tramas una por una.
   Frame f;
-  const bool sent_ok = g_radio_out.size() >= 5 &&
-                       decode_frame(g_radio_out.data(), g_radio_out[4], LORA_TEST_DEV_ID, &f) == DecodeStatus::Ok &&
-                       f.type == FrameType::Command && f.command.cmd_code == kCmdFindMe;
-  expect(sent_ok, "la trama transmitida es un comando FIND_ME valido");
+  bool saw_request = false, sent_ok = false;
+  for (size_t pos = 0; pos + kMinFrameLen <= g_radio_out.size();) {
+    const size_t len = g_radio_out[pos + 4];
+    Frame g;
+    if (len < kMinFrameLen || pos + len > g_radio_out.size() ||
+        decode_frame(g_radio_out.data() + pos, len, LORA_TEST_DEV_ID, &g) != DecodeStatus::Ok) break;
+    if (g.type == FrameType::Command && g.command.cmd_code == kCmdRequestTelemetry) saw_request = true;
+    if (g.type == FrameType::Command && g.command.cmd_code == kCmdFindMe) { f = g; sent_ok = true; }
+    pos += len;
+  }
+  expect(g_radio_out.size() >= kMinFrameLen && g_radio_out[0] == 0xAA && g_radio_out[1] == 0x55,
+         "lo que sale por Serial2 son tramas LoRa");
+  expect(saw_request, "la unidad pidio REQUEST_TELEMETRY porque no conocia la version del collar");
+  expect(sent_ok, "y la trama FIND_ME transmitida es un comando valido");
   expect(!out_has("COMMAND_ACK"), "sin ACK del collar la app no recibe nada");
 
   // El collar confirma por Serial2 y entonces SI.

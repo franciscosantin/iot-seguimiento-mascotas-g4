@@ -170,10 +170,10 @@ static void test_ble_write_queue_full_and_long_writes_are_truncated(void) {
   b.set_connected(true);
   uint8_t w[100];
   memset(w, 7, sizeof(w));
-  for (uint8_t i = 0; i < kBleSimWriteSlots; ++i) TEST_ASSERT_TRUE(b.write_command(w, 100));
+  for (uint8_t i = 0; i < kBleInboxSlots; ++i) TEST_ASSERT_TRUE(b.write_command(w, 100));
   TEST_ASSERT_FALSE(b.write_command(w, 5));  // llena
   uint8_t buf[64];
-  TEST_ASSERT_EQUAL_UINT32(kBleSimWriteMax, b.take_command_write(buf, sizeof(buf)));  // truncada
+  TEST_ASSERT_EQUAL_UINT32(kBleInboxMaxWrite, b.take_command_write(buf, sizeof(buf)));  // truncada
 }
 
 static void test_ble_disconnect_discards_unread_writes(void) {

@@ -18,7 +18,10 @@ LIB_SRC  := lib/crc16/crc16.cpp \
             lib/collar_link/collar_link.cpp \
             lib/command_bridge/command_bridge.cpp \
             lib/radio/radio_sim.cpp \
+            lib/radio/radio_lora.cpp \
             lib/ble/ble_sim.cpp \
+            lib/ble/ble_inbox.cpp \
+            lib/ble/ble_profile.cpp \
             lib/unit/unit.cpp \
             lib/console/console.cpp \
             lib/console/dev_host.cpp \
@@ -27,7 +30,7 @@ LIB_SRC  := lib/crc16/crc16.cpp \
             lib/supervisor/boot_record.cpp \
             lib/supervisor/supervisor.cpp
 
-SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec test_collar_link test_command_bridge test_sims test_unit test_console test_ui test_supervisor
+SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec test_collar_link test_command_bridge test_sims test_unit test_console test_ui test_supervisor test_radio_lora test_ble_profile
 BINS     := $(addprefix build/,$(SUITES))
 
 .PHONY: test clean check-main

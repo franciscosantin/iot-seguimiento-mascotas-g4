@@ -7,19 +7,27 @@
 //   Serial  (USB)   <--> DevHost       la "app BLE" y el collar simulados por texto
 //   Unit::tick()                       toda la logica, una vez por vuelta del loop
 //
-// ESTADO: usa RadioSim y BleSim. Cuando existan RadioLoRa y BleNimBLE, se
-// reemplazan aca y el resto no cambia.
+// DOS MODOS (config.h, UNIT_REAL_HW):
+//   0 (por defecto, Wokwi / PC)  RadioSim por UART2 + BleSim + consola DevHost.
+//   1 (placa real, env esp32real) RadioLoRa sobre el SX1278 + BLE NimBLE; sin consola que inyecte
+//                                 tramas. La logica (Unit, Ui, Supervisor) es la MISMA en los dos.
 #include <Arduino.h>
 #include <esp_system.h>  // esp_random()
 #include <stdio.h>
 
-#include "ble_sim.h"
 #include "config.h"
-#include "console.h"
-#include "dev_host.h"
 #include "hw_system.h"
 #include "hw_ui.h"
+#if UNIT_REAL_HW
+#include "ble_nimble.h"
+#include "radio_lora.h"
+#include "radio_sx1278.h"
+#else
+#include "ble_sim.h"
+#include "console.h"
+#include "dev_host.h"
 #include "radio_sim.h"
+#endif
 #include "supervisor.h"
 #include "ui.h"
 #include "unit.h"
@@ -27,6 +35,19 @@
 using namespace ob;
 
 namespace {
+
+Unit* g_unit = nullptr;
+Ui* g_ui = nullptr;
+Supervisor* g_sup = nullptr;
+
+#if UNIT_REAL_HW
+
+uint32_t clock_ms() { return millis(); }
+
+RadioLoRa g_radio(hw_lora_chip(), clock_ms);
+BleNimBLE g_ble;
+
+#else
 
 class SerialConsoleOut : public IConsoleOut {
  public:
@@ -37,9 +58,6 @@ RadioSim g_radio;
 BleSim g_ble;
 SerialConsoleOut g_console_out;
 LineReader g_reader;
-Unit* g_unit = nullptr;
-Ui* g_ui = nullptr;
-Supervisor* g_sup = nullptr;
 DevHost* g_host = nullptr;
 
 // Tope de trabajo por vuelta: un puerto que nunca deja de entregar no frena a la unidad.
@@ -83,6 +101,8 @@ void pump_radio_tx() {
   }
 }
 
+#endif  // UNIT_REAL_HW
+
 }  // namespace
 
 void setup() {
@@ -90,24 +110,34 @@ void setup() {
   // Primero el watchdog y el registro de arranques: si algo mas adelante se cuelga, ya esta activo.
   ISystem* sys = hw_system();
   const BootRecord boot = hw_boot_record();
+#if UNIT_REAL_HW
+  // Un fallo aca no frena el arranque: la radio queda Failed y el Supervisor la intenta recuperar;
+  // sin BLE la unidad sigue recibiendo del collar (la pantalla y el LED siguen avisando).
+  if (!g_radio.begin()) Serial.println("error: la radio LoRa no inicio (se reintenta)");
+  if (!g_ble.begin()) Serial.println("error: el BLE no inicio");
+#else
   Serial2.begin(RADIO_SIM_BAUD, SERIAL_8N1, RADIO_SIM_RX_PIN, RADIO_SIM_TX_PIN);
+#endif
 
   // El collar recuerda el ultimo CMD_ID y no re-ejecuta uno repetido: conviene que
   // la unidad arranque cada vez con un valor distinto.
   static Unit unit(kDevId, &g_radio, &g_ble, static_cast<uint8_t>(esp_random()));
-  static DevHost host(kDevId, &g_radio, &g_ble, &unit, &g_console_out, ALLOW_COLLAR_SIM != 0);
   static Ui ui(hw_display(), hw_led(), hw_buzzer(), UI_BUZZER_ENABLED != 0);
   g_ui = &ui;
   static Supervisor sup(sys, &g_radio, boot_is_degraded(boot));
   g_sup = &sup;
-  host.set_supervisor(&sup);
   g_unit = &unit;
+#if !UNIT_REAL_HW
+  static DevHost host(kDevId, &g_radio, &g_ble, &unit, &g_console_out, ALLOW_COLLAR_SIM != 0);
+  host.set_supervisor(&sup);
   g_host = &host;
+#endif
 
   char banner[80];
   snprintf(banner, sizeof(banner), "Unidad Grupo %d lista (DEV_ID 0x%04X). Escribi help.", UNIT_GROUP_NUMBER,
            static_cast<unsigned>(kDevId));
   Serial.println(banner);
+  // (en modo real tampoco hay consola: este mensaje y el de arranque son todo lo que sale por USB)
 
   // Diagnostico del arranque (sin datos del usuario).
   char why[100];
@@ -118,12 +148,16 @@ void setup() {
 }
 
 void loop() {
+#if !UNIT_REAL_HW
   pump_radio_rx();
   pump_console();
+#endif
   const uint32_t now = millis();
   g_unit->tick(now);               // TODA la logica: enlace, puente, offline, reintentos...
   g_ui->update(make_ui_input(*g_unit, g_ble.connected(), now));  // pantalla, LED y buzzer
   g_sup->tick(now, g_unit->stats());  // watchdog, salud de la radio y de la memoria
+#if !UNIT_REAL_HW
   g_host->print_new_notifications();
   pump_radio_tx();
+#endif
 }

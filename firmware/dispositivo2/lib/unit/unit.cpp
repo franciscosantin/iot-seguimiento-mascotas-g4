@@ -16,7 +16,11 @@ Unit::Unit(uint16_t dev_id, IRadio* radio, IBle* ble, uint8_t first_lora_cmd_id)
       started_(false),
       ble_connected_(false),
       status_seq_(0),
-      last_status_ms_(0) {
+      last_status_ms_(0),
+      fw_requests_(0),
+      last_fw_request_ms_(0),
+      fw_request_pending_(false),
+      fw_request_id_(0) {
   memset(&stats_, 0, sizeof(stats_));
   stats_.last_reject = DecodeStatus::Ok;
 
@@ -110,6 +114,7 @@ void Unit::handle_frame(const uint8_t* buf, size_t len, const RxInfo& info, uint
       const RxOutcome o = link_.on_telemetry(f.telemetry, info.rssi_dbm, info.snr_db, now_ms);
       if (o.result == RxResult::Accepted) publish_location(f.telemetry);
       if (o.result == RxResult::Accepted || o.online_changed) publish_status(now_ms);
+      if (o.result == RxResult::Accepted) maybe_request_telemetry(now_ms);
       // Si el collar esta en ahorro, esta telemetria acaba de abrirle una ventana
       // de escucha: es el momento de mandarle el comando pendiente.
       bridge_.on_collar_telemetry(now_ms, context());
@@ -117,7 +122,12 @@ void Unit::handle_frame(const uint8_t* buf, size_t len, const RxInfo& info, uint
     }
     case FrameType::Ack: {
       const bool came_online = link_.on_ack(info.rssi_dbm, info.snr_db, now_ms);
-      bridge_.on_lora_ack(f.ack, now_ms);  // el ACK real es lo unico que confirma un comando
+      if (fw_request_pending_ && f.ack.cmd_id == fw_request_id_ && f.ack.cmd_code == kCmdRequestTelemetry) {
+        fw_request_pending_ = false;  // es la respuesta a NUESTRO pedido: no es de la app
+        ++stats_.telemetry_requests_acked;
+      } else {
+        bridge_.on_lora_ack(f.ack, now_ms);  // el ACK real es lo unico que confirma un comando
+      }
       if (came_online) publish_status(now_ms);
       break;
     }
@@ -153,6 +163,31 @@ void Unit::handle_ble_writes(uint32_t now_ms) {
 // ---------------------------------------------------------------------------
 // Publicacion hacia la app
 // ---------------------------------------------------------------------------
+// Se llama justo despues de aceptar una telemetria: el collar acaba de transmitir, asi que
+// (si esta en ahorro) su ventana de escucha esta abierta ahora.
+void Unit::maybe_request_telemetry(uint32_t now_ms) {
+  uint8_t fw[3];
+  if (link_.fw_version(fw)) return;                    // ya se conoce: nada que pedir
+  if (fw_requests_ >= kMaxFwRequests) return;          // tope de intentos
+  if (fw_requests_ > 0 && (now_ms - last_fw_request_ms_) < kFwRequestRetryMs) return;
+
+  Command c;
+  memset(&c, 0, sizeof(c));
+  c.cmd_id = bridge_.reserve_lora_id();
+  c.cmd_code = kCmdRequestTelemetry;
+  c.plen = 0;
+  uint8_t frame[kMaxFrameLen];
+  const size_t n = encode_command(dev_id_, c, frame, sizeof(frame));
+  if (n == 0) return;  // inalcanzable con PLEN = 0
+
+  ++fw_requests_;  // cuenta aunque la radio falle: el tope acota el trabajo pase lo que pase
+  last_fw_request_ms_ = now_ms;
+  fw_request_id_ = c.cmd_id;
+  fw_request_pending_ = true;
+  ++stats_.telemetry_requests_sent;
+  send_lora(frame, n);
+}
+
 void Unit::publish_location(const Telemetry& t) {
   BleLocation loc;
   // ts = 0: la unidad no tiene reloj con fecha (desconocido), a confirmar con la catedra.

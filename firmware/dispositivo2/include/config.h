@@ -35,6 +35,24 @@ constexpr uint16_t kDevId = static_cast<uint16_t>((UNIT_GROUP_NUMBER << 8) | UNI
 #define RADIO_SIM_TX_PIN 17
 #endif
 
+// ---- Hardware real: radio LoRa SX1278 (Ra-01) y Bluetooth ----
+// 1 = la unidad usa la radio LoRa y el BLE REALES; 0 = radio simulada por puerto serie (Wokwi) y
+// app/collar por consola. Con 1, ALLOW_COLLAR_SIM debe ser 0 (se fuerza abajo).
+#ifndef UNIT_REAL_HW
+#define UNIT_REAL_HW 0
+#endif
+// Pines SPI del modulo. SCK/MISO/MOSI son los del bus VSPI por defecto (18/19/23).
+// VERIFICAR con el cableado de la placa (Wemos D1 R32: D10=IO5, D2=IO26, D6=IO27).
+#ifndef LORA_CS_PIN
+#define LORA_CS_PIN 5
+#endif
+#ifndef LORA_DIO0_PIN
+#define LORA_DIO0_PIN 26
+#endif
+#ifndef LORA_RST_PIN
+#define LORA_RST_PIN 27
+#endif
+
 // ---- Interfaz local (OLED SSD1306 por I2C, LED de estado, buzzer) ----
 // Pines por defecto del ESP32 (la placa Wemos D1 R32 usa los mismos I2C: SDA 21, SCL 22).
 #ifndef OLED_SDA_PIN
@@ -80,5 +98,12 @@ constexpr uint16_t kDevId = static_cast<uint16_t>((UNIT_GROUP_NUMBER << 8) | UNI
 // 1 = los comandos tel/reboot/ack/rx pueden inyectar tramas "como si fueran del collar".
 // Es SOLO para desarrollo: en una compilacion real (con BLE y radio de verdad) debe ser 0.
 #ifndef ALLOW_COLLAR_SIM
+#if UNIT_REAL_HW
+#define ALLOW_COLLAR_SIM 0
+#else
 #define ALLOW_COLLAR_SIM 1
+#endif
+#endif
+#if UNIT_REAL_HW && ALLOW_COLLAR_SIM
+#error "ALLOW_COLLAR_SIM debe ser 0 con UNIT_REAL_HW=1: la consola no puede inyectar tramas del collar en la placa real"
 #endif

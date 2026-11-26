@@ -496,9 +496,13 @@ static void test_ui_follows_a_find_me_end_to_end(void) {
   // el collar confirma de verdad
   uint8_t sent[kMaxFrameLen];
   size_t sl = 0;
-  TEST_ASSERT_TRUE(radio.take_sent(sent, sizeof(sent), &sl));
   Frame cf;
-  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, decode_frame(sent, sl, 0x0401, &cf));
+  bool found = false;  // antes salio el REQUEST_TELEMETRY de la unidad: se busca el FIND_ME
+  while (!found && radio.take_sent(sent, sizeof(sent), &sl)) {
+    TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, decode_frame(sent, sl, 0x0401, &cf));
+    found = cf.command.cmd_code == kCmdFindMe;
+  }
+  TEST_ASSERT_TRUE(found);
   uint8_t ack[kMaxFrameLen];
   const size_t an = encode_ack(0x0401, Ack{cf.command.cmd_id, cf.command.cmd_code, kAckOk}, ack, sizeof(ack));
   radio.feed(ack, an);

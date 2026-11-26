@@ -267,6 +267,8 @@ size_t dev_collar_telemetry(uint16_t dev_id, uint16_t seq, uint8_t fix, uint8_t 
     t.lon_e6 = -58381592;
     t.fix_age_s = 2;
   }
+  // Como el collar real, informa su version solo al reiniciarse. Sin reinicio la
+  // trama es identica al vector oficial, y la unidad le pide REQUEST_TELEMETRY.
   if (reboot) {
     t.has_fw_version = true;
     t.fw_major = 1;
