@@ -1,4 +1,4 @@
-// NUNCA se compilo con el toolchain real ni se probo con el modulo (ver README). Escrito
+/// NUNCA se compilo con el toolchain real ni se probo con el modulo (ver README). Escrito
 // segun la API de RadioLib 6.x que fija platformio.ini; los nombres exactos hay que validarlos.
 #include "config.h"
 #include "radio_sx1278.h"
@@ -48,7 +48,12 @@ class Sx1278Chip : public ILoRaChip {
   }
 
   bool start_transmit(const uint8_t* buf, size_t len) override {
-    return radio_.startTransmit(buf, len) == RADIOLIB_ERR_NONE;
+    // RadioLib 6.x pide un buffer NO const. startTransmit() copia los datos al FIFO del chip antes de
+    // volver, asi que alcanza con una copia local (sin const_cast sobre memoria ajena).
+    uint8_t tmp[64];
+    if (len == 0 || len > sizeof(tmp)) return false;
+    memcpy(tmp, buf, len);
+    return radio_.startTransmit(tmp, len) == RADIOLIB_ERR_NONE;
   }
   bool transmit_done() override { return digitalRead(LORA_DIO0_PIN) == HIGH; }
   void finish_transmit() override { radio_.finishTransmit(); }

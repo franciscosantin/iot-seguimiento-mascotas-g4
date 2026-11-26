@@ -304,6 +304,29 @@ Decisiones del BLE:
 - El campo `ts` de LOCATION lo aporta quien llama; la unidad no tiene reloj con
   fecha, asi que lo normal sera 0 (desconocido). A confirmar con la catedra.
 
+## Que se valido y como (sin placa fisica)
+
+La consigna permite desarrollar en simulacion y usar el hardware real para validar. No hubo placa disponible,
+asi que esta es la validacion real, y lo que queda pendiente se dice de forma explicita.
+
+| Que | Como se valido | Estado |
+| --- | --- | --- |
+| Protocolo LoRa (trama, CRC, vectores oficiales), perfil BLE (vectores oficiales), enlace, puente de comandos, UI, supervisor, driver LoRa (logica) | Pruebas automaticas en la PC (`make test` / `test.ps1`), con sanitizers; mutaciones en las partes criticas | Validado |
+| Sistema de punta a punta (unidad + consola que simula app y collar) | Wokwi (proyecto publicado, ESP32 + OLED + LED + buzzer). Recorrido manual: telemetria, duplicados, perdidas, CRC malo, comandos confirmados / sin respuesta / invalidos, offline y reconexion | Validado en simulacion |
+| Compilacion con el toolchain real de ESP32 | `pio run -e esp32dev` (arduino-esp32 2.x) y Wokwi (3.x): compilan | Validado |
+| Compilacion de la placa real (RadioLib 6.6.0 + NimBLE 1.4.1) | `pio run -e esp32real`: compila | Validado (solo compilacion) |
+| Comportamiento con SX1278 real (SPI, DIO0, tiempos, alcance) y BLE real (publicidad, notificaciones, un solo central, con un celular) | Requiere placa | **NO validado** |
+
+Uso de memoria (compilacion de PlatformIO, ESP32 de 320 KB de RAM y 1,3 MB de flash de aplicacion):
+
+| Entorno | RAM estatica | Flash |
+| --- | --- | --- |
+| `esp32dev` (simulado) | 7,4 % (24 KB) | 24,9 % (327 KB) |
+| `esp32real` (con RadioLib y NimBLE) | 11,8 % (38 KB) | 50,9 % (667 KB) |
+
+En ejecucion (Wokwi) la memoria libre minima observada fue de unos 319 KB; la unidad no usa memoria dinamica en sus
+estructuras, por lo que no crece con el tiempo (requisito de estabilidad y recursos acotados).
+
 ## Preguntas para la catedra
 
 1. Un grupo que manda bits reservados o REINICIO sin `FW_VERSION`: la unidad **rechaza** la trama. Se acepta o se tolera? (cambio: 2 lineas en `telemetry_is_plausible`).
@@ -315,5 +338,5 @@ Decisiones del BLE:
 ## Wokwi web (paquete plano)
 
 `python tools/make_wokwi_package.py` genera `wokwi_package/` con todo en una sola carpeta (`sketch.ino`,
-`.h`/`.cpp`, `diagram.json`, `libraries.txt`) para pegar en un proyecto ESP32 de wokwi.com. No se pudo
-probar en Wokwi desde donde se escribio: es posible que haga falta algun ajuste en el primer intento.
+`.h`/`.cpp`, `diagram.json`, `libraries.txt`) para pegar en un proyecto ESP32 de wokwi.com.
+https://wokwi.com/projects/481775703239441409
