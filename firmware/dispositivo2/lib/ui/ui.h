@@ -84,6 +84,8 @@ class Ui {
   // eventos
   bool seen_input_;
   bool prev_online_;
+  bool offline_sound_given_;
+  uint32_t last_offline_sound_ms_;
   CmdPhase prev_phase_;
   uint32_t prev_cmd_changed_ms_;
   uint16_t prev_cmd_id_;

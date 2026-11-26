@@ -73,9 +73,12 @@ enum class SoundEvent : uint8_t {
   None,
   CommandOk,      // 1 pitido corto: el collar confirmo
   CommandFailed,  // 3 pitidos cortos: rechazada, ocupada o sin respuesta
-  CollarOffline,  // 1 pitido largo
-  CollarOnline,   // 2 pitidos cortos
+  CollarOffline,  // 1 pitido largo (con tiempo minimo entre avisos: ver kOfflineSoundMinGapMs)
 };
+
+// El collar que vuelve a estar online NO suena (se ve en pantalla y LED): con un enlace inestable en el
+// borde del alcance pitaria sin parar. El aviso de offline tampoco se repite antes de este tiempo.
+constexpr uint32_t kOfflineSoundMinGapMs = 60000;
 
 struct SoundStep {
   uint16_t on_ms;

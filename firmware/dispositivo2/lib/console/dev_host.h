@@ -42,6 +42,10 @@ class DevHost {
   // Llamar despues de cada Unit::tick().
   void print_new_notifications();
 
+  // Describe una trama que la unidad acaba de transmitir por la radio (para que quien prueba
+  // vea el CMD_ID de la RADIO, que es distinto del id de la app y hace falta para `ack`).
+  void describe_sent_frame(const uint8_t* frame, size_t len);
+
  private:
   void say(const char* text) { out_->line(text); }
   void write_app_command(uint16_t id, uint8_t opcode, uint16_t arg);

@@ -122,6 +122,18 @@ void DevHost::execute(const ConsoleCmd& cmd) {
   }
 }
 
+void DevHost::describe_sent_frame(const uint8_t* frame, size_t len) {
+  Frame f;
+  if (decode_frame(frame, len, dev_id_, &f) != DecodeStatus::Ok) return;
+  char msg[96];
+  if (f.type == FrameType::Command) {
+    snprintf(msg, sizeof(msg), "unidad -> collar: COMANDO radio_id=%u codigo=%u (para confirmarlo: ack %u %u 0)",
+             static_cast<unsigned>(f.command.cmd_id), static_cast<unsigned>(f.command.cmd_code),
+             static_cast<unsigned>(f.command.cmd_id), static_cast<unsigned>(f.command.cmd_code));
+    say(msg);
+  }
+}
+
 void DevHost::print_new_notifications() {
   char msg[160];
   if (ble_->location_notifies() != seen_location_notifies_) {
@@ -153,6 +165,11 @@ void DevHost::print_status() {
            static_cast<unsigned long>(us.rx_frames), static_cast<unsigned long>(us.rx_rejected),
            static_cast<unsigned long>(us.radio_tx_failed));
   say(msg);
+  const StreamStats& ss0 = unit_->stream().stats();
+  snprintf(msg, sizeof(msg), "radio_rx: tramas=%lu crc_malo=%lu largo_malo=%lu bytes_descartados=%lu",
+           static_cast<unsigned long>(ss0.frames), static_cast<unsigned long>(ss0.bad_crc),
+           static_cast<unsigned long>(ss0.bad_len), static_cast<unsigned long>(ss0.dropped_bytes));
+  say(msg);
   snprintf(msg, sizeof(msg), "enlace: aceptadas=%lu duplicadas=%lu invalidas=%lu perdidas=%lu desordenadas=%lu reinicios=%lu",
            static_cast<unsigned long>(ls.accepted), static_cast<unsigned long>(ls.duplicates),
            static_cast<unsigned long>(ls.invalid), static_cast<unsigned long>(ls.lost),
@@ -169,10 +186,16 @@ void DevHost::print_status() {
   say(msg);
   if (sup_ != nullptr) {
     const SupervisorStats& ss = sup_->stats();
+    // Hasta la primera medicion (cada 10 s) no hay dato: se dice, en vez de mostrar un 0 que parece "sin memoria".
+    char heap[16];
+    if (ss.min_free_heap == 0xFFFFFFFFu) {
+      snprintf(heap, sizeof(heap), "sin_medir");
+    } else {
+      snprintf(heap, sizeof(heap), "%lu", static_cast<unsigned long>(ss.min_free_heap));
+    }
     snprintf(msg, sizeof(msg),
-             "supervisor: loops_lentos=%lu max_loop=%lums heap_min=%lu radio_recup=%lu reinicios_pedidos=%lu%s",
-             static_cast<unsigned long>(ss.slow_loops), static_cast<unsigned long>(ss.max_loop_ms),
-             static_cast<unsigned long>(ss.min_free_heap == 0xFFFFFFFFu ? 0 : ss.min_free_heap),
+             "supervisor: loops_lentos=%lu max_loop=%lums heap_min=%s radio_recup=%lu reinicios_pedidos=%lu%s",
+             static_cast<unsigned long>(ss.slow_loops), static_cast<unsigned long>(ss.max_loop_ms), heap,
              static_cast<unsigned long>(ss.radio_recoveries), static_cast<unsigned long>(ss.restarts_requested),
              sup_->degraded() ? " MODO_DEGRADADO" : "");
     say(msg);

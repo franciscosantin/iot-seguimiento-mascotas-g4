@@ -232,7 +232,7 @@ static void test_led_level_blink_rates(void) {
 // =====================================================================
 static void test_every_sound_pattern_is_finite_and_short(void) {
   const SoundEvent all[] = {SoundEvent::CommandOk, SoundEvent::CommandFailed,
-                            SoundEvent::CollarOffline, SoundEvent::CollarOnline};
+                            SoundEvent::CollarOffline};
   for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); ++i) {
     const SoundPattern p = ui_sound_pattern(all[i]);
     TEST_ASSERT_TRUE(p.steps >= 1 && p.steps <= kMaxSoundSteps);
@@ -375,7 +375,7 @@ static void test_ui_two_consecutive_commands_each_beep(void) {
   TEST_ASSERT_EQUAL_UINT32(1, r.b.rising_edges);
 }
 
-static void test_ui_beeps_on_collar_going_offline_and_back(void) {
+static void test_ui_beeps_when_collar_goes_offline_but_not_when_it_comes_back(void) {
   Rig r;
   UiInput in = base_input(1000);
   r.ui.update(in);
@@ -384,8 +384,41 @@ static void test_ui_beeps_on_collar_going_offline_and_back(void) {
   TEST_ASSERT_EQUAL_UINT32(1, r.b.rising_edges);    // un pitido largo
   in.collar_online = true;
   run_ms(&r, &in, 1000);
-  TEST_ASSERT_EQUAL_UINT32(3, r.b.rising_edges);    // + dos cortos al volver
+  TEST_ASSERT_EQUAL_UINT32(1, r.b.rising_edges);    // volver online: en silencio (se ve en pantalla y LED)
   TEST_ASSERT_FALSE(r.b.on);
+}
+
+static void test_ui_flapping_link_beeps_at_most_once_per_minimum_gap(void) {
+  Rig r;
+  UiInput in = base_input(1000);
+  r.ui.update(in);
+  // el collar cae y vuelve cada 5 s durante un minuto: un solo pitido
+  for (uint8_t i = 0; i < 6; ++i) {
+    in.collar_online = false;
+    run_ms(&r, &in, 2500);
+    in.collar_online = true;
+    run_ms(&r, &in, 2500);
+  }
+  TEST_ASSERT_EQUAL_UINT32(1, r.b.rising_edges);
+  // pasado el tiempo minimo, vuelve a avisar
+  run_ms(&r, &in, kOfflineSoundMinGapMs);
+  in.collar_online = false;
+  run_ms(&r, &in, 1000);
+  TEST_ASSERT_EQUAL_UINT32(2, r.b.rising_edges);
+}
+
+static void test_ui_offline_gap_survives_clock_wraparound(void) {
+  Rig r;
+  UiInput in = base_input(0xFFFFFFFFu - 2000u);
+  r.ui.update(in);
+  in.collar_online = false;
+  run_ms(&r, &in, 1000);
+  TEST_ASSERT_EQUAL_UINT32(1, r.b.rising_edges);
+  in.collar_online = true;
+  run_ms(&r, &in, 100);
+  in.collar_online = false;
+  run_ms(&r, &in, 1000);                            // el reloj ya dio la vuelta: sigue siendo 1 s despues
+  TEST_ASSERT_EQUAL_UINT32(1, r.b.rising_edges);
 }
 
 static void test_ui_first_input_is_silent(void) {
@@ -536,7 +569,9 @@ int main(void) {
   RUN_TEST(test_ui_beeps_once_when_a_command_is_confirmed);
   RUN_TEST(test_ui_beeps_three_times_when_a_command_fails);
   RUN_TEST(test_ui_two_consecutive_commands_each_beep);
-  RUN_TEST(test_ui_beeps_on_collar_going_offline_and_back);
+  RUN_TEST(test_ui_beeps_when_collar_goes_offline_but_not_when_it_comes_back);
+  RUN_TEST(test_ui_flapping_link_beeps_at_most_once_per_minimum_gap);
+  RUN_TEST(test_ui_offline_gap_survives_clock_wraparound);
   RUN_TEST(test_ui_first_input_is_silent);
   RUN_TEST(test_ui_muted_buzzer_never_sounds_but_led_and_screen_work);
   RUN_TEST(test_ui_new_event_replaces_the_current_sound_and_buzzer_always_ends_off);

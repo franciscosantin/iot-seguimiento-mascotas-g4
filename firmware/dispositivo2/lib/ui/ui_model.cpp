@@ -137,7 +137,6 @@ SoundPattern ui_sound_pattern(SoundEvent e) {
     case SoundEvent::CommandFailed:
       p.step[0] = {120, 120}; p.step[1] = {120, 120}; p.step[2] = {120, 0}; p.steps = 3; break;
     case SoundEvent::CollarOffline: p.step[0] = {500, 0}; p.steps = 1; break;
-    case SoundEvent::CollarOnline: p.step[0] = {100, 100}; p.step[1] = {100, 0}; p.steps = 2; break;
   }
   return p;
 }

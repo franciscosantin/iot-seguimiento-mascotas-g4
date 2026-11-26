@@ -1,7 +1,7 @@
 // Implementacion REAL para el ESP32. NUNCA se compilo todavia con el toolchain real
-// (ver README): esp_task_wdt_*, esp_reset_reason y RTC_NOINIT_ATTR estan escritos
-// segun arduino-esp32 2.x / ESP-IDF 4.4 (el que fija platformio.ini). En ESP-IDF 5
-// esp_task_wdt_init recibe una estructura de configuracion y hay que adaptarlo.
+// (ver README). Soporta arduino-esp32 2.x (ESP-IDF 4.4, el de platformio.ini) y 3.x
+// (ESP-IDF 5, el de Wokwi web): esp_task_wdt_init cambio de firma. Solo la 3.x se vio
+// compilar (Wokwi); esp_reset_reason y RTC_NOINIT_ATTR siguen sin probarse en hardware.
 #include <Arduino.h>
 #include <esp_attr.h>
 #include <esp_system.h>
@@ -35,7 +35,16 @@ class HwSystem : public ISystem {
   void begin() {
     // Si el loop() deja de alimentar al watchdog, la placa se reinicia sola.
     // El resultado de init se ignora: el watchdog ya puede estar iniciado por el sistema.
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    esp_task_wdt_config_t cfg;
+    cfg.timeout_ms = static_cast<uint32_t>(WATCHDOG_TIMEOUT_S) * 1000u;
+    cfg.idle_core_mask = (1u << ESP.getChipCores()) - 1u;  // como en 2.x: tambien vigila las tareas idle
+    cfg.trigger_panic = true;
+    // El core de Arduino 3.x ya lo inicia: en ese caso se reconfigura con nuestro timeout.
+    if (esp_task_wdt_init(&cfg) == ESP_ERR_INVALID_STATE) esp_task_wdt_reconfigure(&cfg);
+#else
     esp_task_wdt_init(WATCHDOG_TIMEOUT_S, true);
+#endif
     esp_task_wdt_add(nullptr);  // la tarea actual (loopTask)
   }
   void feed_watchdog() override { esp_task_wdt_reset(); }

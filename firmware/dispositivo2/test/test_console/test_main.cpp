@@ -451,6 +451,49 @@ static void test_console_reboot_and_status(void) {
   TEST_ASSERT_TRUE(b.out.has("reinicios=1"));
 }
 
+static void test_status_shows_corrupted_frames_from_the_radio(void) {
+  Bench b;
+  b.unit.tick(0);
+  // vector oficial con el ultimo byte cambiado: el CRC no cierra
+  b.type("rx AA 55 01 01 17 04 01 00 01 06 FD EF FD 36 FC 85 2A E8 55 00 02 CD 6A", 200);
+  TEST_ASSERT_FALSE(b.unit.link().has_data());  // no se uso
+  b.out.clear();
+  b.type("status", 300);
+  TEST_ASSERT_TRUE(b.out.has("crc_malo=1"));
+  b.out.clear();
+  b.type("rx 00 00", 400);
+  b.type("status", 500);
+  TEST_ASSERT_TRUE(b.out.has("crc_malo=1"));  // el ruido no cuenta como CRC malo
+}
+
+static void test_sent_command_is_described_with_its_radio_id(void) {
+  Bench b;
+  b.unit.tick(0);
+  b.type("connect", 10);
+  b.type("tel 1 2 85", 100);
+  b.out.clear();
+  b.type("find 5", 200);
+  uint8_t fr[kMaxFrameLen];
+  size_t n = 0;
+  bool seen = false;
+  while (b.radio.take_sent(fr, sizeof(fr), &n)) {
+    Frame f;
+    if (decode_frame(fr, n, LORA_TEST_DEV_ID, &f) == DecodeStatus::Ok && f.type == FrameType::Command &&
+        f.command.cmd_code == 0x02) {
+      b.host.describe_sent_frame(fr, n);
+      char want[40];
+      snprintf(want, sizeof(want), "radio_id=%u codigo=2", static_cast<unsigned>(f.command.cmd_id));
+      TEST_ASSERT_TRUE(b.out.has(want));
+      TEST_ASSERT_TRUE(b.out.has("ack "));
+      seen = true;
+    }
+  }
+  TEST_ASSERT_TRUE(seen);
+  b.out.clear();
+  b.host.describe_sent_frame(fr, 0);  // basura: no imprime nada ni rompe
+  TEST_ASSERT_FALSE(b.out.has("COMANDO"));
+}
+
 static void test_collar_simulation_can_be_disabled(void) {
   Bench b(false);  // "produccion": el collar simulado no puede inyectar tramas
   b.unit.tick(0);
@@ -504,6 +547,8 @@ int main(void) {
   RUN_TEST(test_format_ack);
   RUN_TEST(test_format_never_overflows_a_small_buffer);
   RUN_TEST(test_dev_collar_telemetry_is_a_valid_group4_frame);
+  RUN_TEST(test_status_shows_corrupted_frames_from_the_radio);
+  RUN_TEST(test_sent_command_is_described_with_its_radio_id);
   RUN_TEST(test_dev_collar_refuses_to_build_invalid_frames);
   RUN_TEST(test_console_drives_a_find_me_end_to_end);
   RUN_TEST(test_console_command_ids_increment);

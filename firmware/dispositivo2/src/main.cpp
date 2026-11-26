@@ -98,6 +98,7 @@ void pump_radio_tx() {
   size_t n = 0;
   while (g_radio.take_sent(frame, sizeof(frame), &n)) {
     Serial2.write(frame, n);
+    g_host->describe_sent_frame(frame, n);
   }
 }
 

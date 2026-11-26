@@ -16,6 +16,8 @@ Ui::Ui(IDisplay* display, ILed* led, IBuzzer* buzzer, bool buzzer_enabled)
   led_level_ = false;
   seen_input_ = false;
   prev_online_ = false;
+  offline_sound_given_ = false;
+  last_offline_sound_ms_ = 0;
   prev_phase_ = CmdPhase::None;
   prev_cmd_changed_ms_ = 0;
   prev_cmd_id_ = 0;
@@ -38,8 +40,14 @@ void Ui::update(const UiInput& in) {
 // ---- eventos -> sonido ----
 void Ui::detect_events(const UiInput& in) {
   if (seen_input_) {
-    if (prev_online_ && !in.collar_online) start_sound(SoundEvent::CollarOffline, in.now_ms);
-    else if (!prev_online_ && in.collar_online) start_sound(SoundEvent::CollarOnline, in.now_ms);
+    if (prev_online_ && !in.collar_online) {
+      // Un enlace que flapea no debe pitar cada vez: se avisa a lo sumo una vez por kOfflineSoundMinGapMs.
+      if (!offline_sound_given_ || in.now_ms - last_offline_sound_ms_ >= kOfflineSoundMinGapMs) {
+        offline_sound_given_ = true;
+        last_offline_sound_ms_ = in.now_ms;
+        start_sound(SoundEvent::CollarOffline, in.now_ms);
+      }
+    }
 
     const LastCommand& c = in.cmd;
     const bool just_done = c.phase == CmdPhase::Done &&

@@ -66,11 +66,24 @@ class PinLed : public ILed {
 class PwmBuzzer : public IBuzzer {
  public:
   void begin() {
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    // arduino-esp32 3.x: LEDC se maneja por pin (sin canal).
+    ledcAttach(UI_BUZZER_PIN, UI_BUZZER_FREQ_HZ, 8);
+    ledcWriteTone(UI_BUZZER_PIN, 0);
+#else
     ledcSetup(UI_BUZZER_LEDC_CHANNEL, UI_BUZZER_FREQ_HZ, 8);
     ledcAttachPin(UI_BUZZER_PIN, UI_BUZZER_LEDC_CHANNEL);
     ledcWriteTone(UI_BUZZER_LEDC_CHANNEL, 0);
+#endif
   }
-  void set(bool on) override { ledcWriteTone(UI_BUZZER_LEDC_CHANNEL, on ? UI_BUZZER_FREQ_HZ : 0); }
+  void set(bool on) override {
+    const uint32_t f = on ? UI_BUZZER_FREQ_HZ : 0;
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcWriteTone(UI_BUZZER_PIN, f);
+#else
+    ledcWriteTone(UI_BUZZER_LEDC_CHANNEL, f);
+#endif
+  }
 };
 
 OledDisplay g_display;

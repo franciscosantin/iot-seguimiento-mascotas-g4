@@ -133,7 +133,7 @@ pendiente de configurar y de validar).
 | La pantalla se redibuja solo si el texto cambio y como mucho 2 veces por segundo; ademas se repinta cada 10 s aunque no cambie | Estabilidad (el I2C es lento y no debe quitarle tiempo a la radio) y Recuperacion (si el display se desconecta y vuelve, se arregla solo) |
 | El OLED es opcional: antes de dibujar se comprueba que conteste y el bus tiene un tope de espera de 20 ms | Tolerancia a fallas, Estado seguro (sin OLED la unidad sigue igual) |
 | Un solo LED: fijo = collar online con posicion reciente y fix; parpadeo lento = online pero la posicion envejece o no hay fix; parpadeo rapido = offline o sin datos. El pin solo se escribe cuando cambia | La unidad tiene un LED; Eficiencia |
-| Sonidos: 1 pitido = orden confirmada; 3 = orden rechazada/ocupada/sin respuesta; 1 largo = collar offline; 2 cortos = volvio online. Todos finitos (< 1,5 s) y con tope duro; nada suena al arrancar; se puede silenciar (`UI_BUZZER_ENABLED 0`) | Estado seguro (nunca queda sonando), Configurabilidad |
+| Sonidos: 1 pitido = orden confirmada; 3 = orden rechazada/ocupada/sin respuesta; 1 largo = collar offline, como mucho una vez por minuto (un enlace inestable en el borde del alcance no debe pitar sin parar); volver online NO suena (se ve en pantalla y LED); una trama erronea tampoco. Todos finitos (< 1,5 s) y con tope duro; nada suena al arrancar; se puede silenciar (`UI_BUZZER_ENABLED 0`) | Estado seguro (nunca queda sonando), Configurabilidad |
 | Watchdog de hardware de 10 s alimentado por el Supervisor en cada vuelta del loop. Si el programa se cuelga, la placa se reinicia sola | Recuperacion, Estabilidad |
 | Radio con fallas: tras 3 envios fallidos seguidos (o si el autodiagnostico del modulo falla) se reinicializa solo el modulo, con 5 s de pausa entre intentos. Despues de 3 intentos sin exito se reinicia toda la unidad. Un envio bueno borra los intentos | Recuperacion (primero lo mas barato) y Estado seguro (no insistir para siempre) |
 | Solo cuentan las fallas posteriores al ultimo intento de recuperacion | Evita reintentar sin parar por una racha vieja cuando nadie vuelve a transmitir |
@@ -204,7 +204,7 @@ Si algo no compila con el toolchain real (por ejemplo el `#include <esp_system.h
 ### Que deberias ver con la interfaz (en Wokwi)
 
 - Al arrancar: OLED con `COLLAR SIN DATOS`, LED parpadeando rapido, sin sonido.
-- `connect` y `tel 1 2 85`: `COLLAR ONLINE`, `Pos: N s RECIENTE`, `GPS:3D Bat:85%`, `App: conectada`, el LED queda fijo y suenan 2 pitidos cortos.
+- `connect` y `tel 1 2 85`: `COLLAR ONLINE`, `Pos: N s RECIENTE`, `GPS:3D Bat:85%`, `App: conectada`, el LED queda fijo, sin sonido (volver online no suena).
 - `find 10` + `ack <id> 2 0`: `Buscar: enviando...` y despues `Buscar: CONFIRMADA` con 1 pitido. Sin `ack`, a los pocos segundos `SIN RESPUESTA` con 3 pitidos.
 - Dejar pasar el tiempo sin `tel`: `Pos: ... VIEJA` y luego `COLLAR OFFLINE` con 1 pitido largo.
 
@@ -292,8 +292,8 @@ Decisiones del BLE:
 - `main.cpp` usa `esp_random()` de `<esp_system.h>`: en versiones nuevas del framework (IDF 5)
   puede requerir `<esp_random.h>`. `platformio.ini` fija `espressif32@6.9.0`, pero no esta
   verificado.
-- `src/hw_ui.cpp` usa la API de LEDC de arduino-esp32 2.x (`ledcSetup`/`ledcAttachPin`/`ledcWriteTone`); en la version 3.x cambio. Tampoco se probo la libreria Adafruit SSD1306.
-- `src/hw_system.cpp` usa `esp_task_wdt_init(timeout, panic)` de ESP-IDF 4.4 (arduino-esp32 2.x); en ESP-IDF 5 recibe una estructura. Tampoco se verifico que el loop de Arduino pueda registrarse con `esp_task_wdt_add(nullptr)` ni que la memoria `RTC_NOINIT_ATTR` conserve el registro entre reinicios.
+- `src/hw_ui.cpp` soporta la API de LEDC de arduino-esp32 2.x y 3.x (se elige con `ESP_ARDUINO_VERSION_MAJOR`); el error de compilacion en Wokwi web (que usa 3.x) lo mostro. La rama 2.x y la libreria Adafruit SSD1306 siguen sin probarse.
+- `src/hw_system.cpp` soporta `esp_task_wdt_init` de ESP-IDF 4.4 (arduino-esp32 2.x) y 5 (3.x, con estructura y `esp_task_wdt_reconfigure` si el core ya lo inicio). Tampoco se verifico que el loop de Arduino pueda registrarse con `esp_task_wdt_add(nullptr)` ni que la memoria `RTC_NOINIT_ATTR` conserve el registro entre reinicios.
 - `Sx1278Chip` (RadioLib) y `BleNimBLE` (NimBLE) nunca se compilaron ni se probaron con hardware. La logica que los usa (`RadioLoRa`, `BleWriteInbox`, `ble_profile`) si esta probada en la PC con un chip falso. Cosas a verificar con placa: DIO0 por polling, tiempos reales de TX/RX, el autotest del registro 0x42, que `onWrite` entregue el valor completo, la sintaxis de `onConnect` (1.4.x), los intervalos de publicidad.
 - Wokwi **no** simula LoRa SX1278 ni BLE: el modo `esp32real` solo se puede probar con la placa.
 - `REQUEST_TELEMETRY`: la unidad lo envia tras una telemetria ACEPTADA si no conoce la version del collar (max 3 veces, 30 s entre intentos). Su ACK lo consume la unidad y no llega a la app. En Wokwi, `tel` hace que salga ese pedido por Serial2 porque el collar de desarrollo solo manda FW al reiniciarse (como el vector oficial).
