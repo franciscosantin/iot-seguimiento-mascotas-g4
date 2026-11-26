@@ -1,0 +1,105 @@
+// Firmware de la Unidad (ESP32) - Grupo 4, "Buscar y guiar".
+//
+// Este archivo es SOLO pegamento con Arduino: mueve bytes entre los puertos y la
+// logica. Todo lo que decide algo vive en lib/ y se prueba en la PC.
+//
+//   Serial2 (UART2) <--> RadioSim      la radio LoRa simulada por puerto serie (Wokwi)
+//   Serial  (USB)   <--> DevHost       la "app BLE" y el collar simulados por texto
+//   Unit::tick()                       toda la logica, una vez por vuelta del loop
+//
+// ESTADO: usa RadioSim y BleSim. Cuando existan RadioLoRa y BleNimBLE, se
+// reemplazan aca y el resto no cambia.
+#include <Arduino.h>
+#include <esp_system.h>  // esp_random()
+#include <stdio.h>
+
+#include "ble_sim.h"
+#include "config.h"
+#include "console.h"
+#include "dev_host.h"
+#include "radio_sim.h"
+#include "unit.h"
+
+using namespace ob;
+
+namespace {
+
+class SerialConsoleOut : public IConsoleOut {
+ public:
+  void line(const char* text) override { Serial.println(text); }
+};
+
+RadioSim g_radio;
+BleSim g_ble;
+SerialConsoleOut g_console_out;
+LineReader g_reader;
+Unit* g_unit = nullptr;
+DevHost* g_host = nullptr;
+
+// Tope de trabajo por vuelta: un puerto que nunca deja de entregar no frena a la unidad.
+constexpr uint8_t kMaxSerialBytesPerLoop = 64;
+
+// Serial2 -> radio. Lo que la radio simulada no pueda guardar se pierde y se
+// cuenta (RadioSim::rx_overflow), igual que haria una radio real.
+void pump_radio_rx() {
+  uint8_t chunk[kMaxSerialBytesPerLoop];
+  size_t n = 0;
+  while (n < sizeof(chunk) && Serial2.available() > 0) {
+    const int b = Serial2.read();
+    if (b < 0) break;
+    chunk[n++] = static_cast<uint8_t>(b);
+  }
+  if (n > 0) g_radio.feed(chunk, n);
+}
+
+// Serial (USB) -> consola de desarrollo.
+void pump_console() {
+  for (uint8_t i = 0; i < kMaxSerialBytesPerLoop && Serial.available() > 0; ++i) {
+    const int c = Serial.read();
+    if (c < 0) break;
+    const LineReader::Result r = g_reader.push(static_cast<char>(c));
+    if (r == LineReader::Complete) {
+      ConsoleCmd cmd;
+      console_parse(g_reader.line(), &cmd);
+      g_host->execute(cmd);
+    } else if (r == LineReader::TooLong) {
+      Serial.println("error: linea demasiado larga (descartada)");
+    }
+  }
+}
+
+// radio -> Serial2: lo que la unidad transmitio sale por el "cable".
+void pump_radio_tx() {
+  uint8_t frame[kMaxFrameLen];
+  size_t n = 0;
+  while (g_radio.take_sent(frame, sizeof(frame), &n)) {
+    Serial2.write(frame, n);
+  }
+}
+
+}  // namespace
+
+void setup() {
+  Serial.begin(CONSOLE_BAUD);
+  Serial2.begin(RADIO_SIM_BAUD, SERIAL_8N1, RADIO_SIM_RX_PIN, RADIO_SIM_TX_PIN);
+
+  // El collar recuerda el ultimo CMD_ID y no re-ejecuta uno repetido: conviene que
+  // la unidad arranque cada vez con un valor distinto.
+  static Unit unit(kDevId, &g_radio, &g_ble, static_cast<uint8_t>(esp_random()));
+  static DevHost host(kDevId, &g_radio, &g_ble, &unit, &g_console_out, ALLOW_COLLAR_SIM != 0);
+  g_unit = &unit;
+  g_host = &host;
+
+  char banner[80];
+  snprintf(banner, sizeof(banner), "Unidad Grupo %d lista (DEV_ID 0x%04X). Escribi help.", UNIT_GROUP_NUMBER,
+           static_cast<unsigned>(kDevId));
+  Serial.println(banner);
+}
+
+void loop() {
+  pump_radio_rx();
+  pump_console();
+  g_unit->tick(millis());          // TODA la logica: enlace, puente, offline, reintentos...
+  g_host->print_new_notifications();
+  pump_radio_tx();
+}

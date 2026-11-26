@@ -6,6 +6,7 @@
 #include "bytes.h"
 #include "crc16.h"
 #include "frame_codec.h"
+#include "raw_frame.h"
 
 using namespace ob;
 
@@ -346,6 +347,7 @@ static void test_plausible_telemetry(void) {
   Telemetry t;
   memset(&t, 0, sizeof(t));
   t.flags = 0x02;  // 3D
+  t.battery_pct = 50;
   t.lat_e6 = kMaxLatE6;
   t.lon_e6 = -kMaxLonE6;
   TEST_ASSERT_TRUE(telemetry_is_plausible(t));  // limites exactos: validos
@@ -359,10 +361,164 @@ static void test_plausible_telemetry(void) {
   t.lon_e6 = 0;
   t.flags = 0x03;  // FIX = 3 no existe
   TEST_ASSERT_FALSE(telemetry_is_plausible(t));
+}
 
-  t.flags = 0x04;  // sin fix: las coordenadas se ignoran aunque sean absurdas
-  t.lat_e6 = 2000000000;
-  TEST_ASSERT_TRUE(telemetry_is_plausible(t));
+// Decision de diseno 1: FIX = 0 se contradice si trae coordenadas.
+static void test_no_fix_requires_zero_coordinates(void) {
+  Telemetry t;
+  memset(&t, 0, sizeof(t));
+  t.flags = 0x04;  // FIX = 0 (+ escucha continua)
+  t.battery_pct = 50;
+  TEST_ASSERT_TRUE(telemetry_is_plausible(t));  // coordenadas en cero: bien
+
+  t.lat_e6 = 1;
+  TEST_ASSERT_FALSE(telemetry_is_plausible(t));
+  t.lat_e6 = 0;
+  t.lon_e6 = -1;
+  TEST_ASSERT_FALSE(telemetry_is_plausible(t));
+  t.lat_e6 = 2000000000;  // absurda: tambien se rechaza
+  t.lon_e6 = 0;
+  TEST_ASSERT_FALSE(telemetry_is_plausible(t));
+}
+
+// Decision de diseno 2: BAT solo 0..100 o 0xFF (desconocida).
+static void test_battery_must_be_0_to_100_or_unknown(void) {
+  Telemetry t;
+  memset(&t, 0, sizeof(t));
+  t.flags = 0x06;
+  t.lat_e6 = 1000000;
+  t.lon_e6 = 1000000;
+  const uint8_t good[] = {0, 1, 50, 100, 0xFF};
+  for (size_t i = 0; i < sizeof(good); ++i) {
+    t.battery_pct = good[i];
+    TEST_ASSERT_TRUE(telemetry_is_plausible(t));
+  }
+  const uint8_t bad[] = {101, 150, 200, 254};
+  for (size_t i = 0; i < sizeof(bad); ++i) {
+    t.battery_pct = bad[i];
+    TEST_ASSERT_FALSE(telemetry_is_plausible(t));
+  }
+}
+
+// Tramas con CRC correcto pero datos raros: decode_frame las deja pasar (solo
+// valida la forma) y telemetry_is_plausible decide.
+static void test_semantic_cases_through_decode(void) {
+  uint8_t b[kMaxFrameLen];
+  Frame f;
+  size_t n;
+
+  n = raw_telemetry(b, LORA_TEST_DEV_ID, 1, 0x03, 0, 0, 85, 2, nullptr, 0);  // FIX = 3
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, n, &f));
+  TEST_ASSERT_FALSE(telemetry_is_plausible(f.telemetry));
+
+  n = raw_telemetry(b, LORA_TEST_DEV_ID, 1, 0x04, 5000000, 5000000, 85, 2, nullptr, 0);  // sin fix + coords
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, n, &f));
+  TEST_ASSERT_FALSE(telemetry_is_plausible(f.telemetry));
+
+  n = raw_telemetry(b, LORA_TEST_DEV_ID, 1, 0x06, 1000000, 1000000, 150, 2, nullptr, 0);  // BAT = 150
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, n, &f));
+  TEST_ASSERT_FALSE(telemetry_is_plausible(f.telemetry));
+
+  n = raw_telemetry(b, LORA_TEST_DEV_ID, 1, 0x06, 95000000, 0, 85, 2, nullptr, 0);  // lat = 95 grados
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, n, &f));
+  TEST_ASSERT_FALSE(telemetry_is_plausible(f.telemetry));
+}
+
+// Decision de diseno 3: bits reservados en 1 invalidan la trama (rechazo estricto).
+static void test_reserved_flag_bits_make_the_frame_invalid(void) {
+  uint8_t b[kMaxFrameLen];
+  Frame f;
+  const size_t n = raw_telemetry(b, LORA_TEST_DEV_ID, 1, 0xE6, 1000000, 1000000, 85, 2, nullptr, 0);
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, n, &f));
+  TEST_ASSERT_TRUE(f.telemetry.reserved_bits_set());
+  TEST_ASSERT_FALSE(telemetry_is_plausible(f.telemetry));
+  TEST_ASSERT_EQUAL_UINT8(2, f.telemetry.fix());  // los bits reservados no tocan el FIX
+  TEST_ASSERT_FALSE(Telemetry().reserved_bits_set());
+  // cada uno de los tres bits por separado alcanza
+  for (uint8_t bit = 5; bit <= 7; ++bit) {
+    const uint8_t flags = static_cast<uint8_t>(0x06 | (1u << bit));
+    const size_t m = raw_telemetry(b, LORA_TEST_DEV_ID, 1, flags, 1000000, 1000000, 85, 2, nullptr, 0);
+    TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, m, &f));
+    TEST_ASSERT_FALSE(telemetry_is_plausible(f.telemetry));
+  }
+}
+
+// Decision de diseno 4: REINICIO sin FW_VERSION invalida la trama (rechazo estricto).
+static void test_reboot_without_fw_version_is_invalid(void) {
+  uint8_t b[kMaxFrameLen];
+  Frame f;
+  const size_t n = raw_telemetry(b, LORA_TEST_DEV_ID, 0, 0x16, 1000000, 1000000, 85, 2, nullptr, 0);
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, n, &f));
+  TEST_ASSERT_TRUE(f.telemetry.reboot());
+  TEST_ASSERT_FALSE(f.telemetry.has_fw_version);
+  TEST_ASSERT_FALSE(telemetry_is_plausible(f.telemetry));
+  // sin REINICIO, no tener FW_VERSION es normal
+  const size_t m = raw_telemetry(b, LORA_TEST_DEV_ID, 1, 0x06, 1000000, 1000000, 85, 2, nullptr, 0);
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, m, &f));
+  TEST_ASSERT_TRUE(telemetry_is_plausible(f.telemetry));
+}
+
+// Decision de diseno 6: TLV conocido repetido -> gana el ultimo.
+static void test_duplicate_known_tlv_last_wins(void) {
+  const uint8_t tlvs[] = {kTlvFwVersion, 3, 1, 0, 0,   // primera: 1.0.0
+                          kTlvFwVersion, 3, 9, 9, 9};  // segunda: 9.9.9
+  uint8_t b[kMaxFrameLen];
+  Frame f;
+  const size_t n = raw_telemetry(b, LORA_TEST_DEV_ID, 0, 0x16, 1000000, 1000000, 85, 2, tlvs, sizeof(tlvs));
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(b, n, &f));
+  TEST_ASSERT_TRUE(f.telemetry.has_fw_version);
+  TEST_ASSERT_EQUAL_UINT8(9, f.telemetry.fw_major);
+  TEST_ASSERT_EQUAL_UINT8(9, f.telemetry.fw_minor);
+  TEST_ASSERT_EQUAL_UINT8(9, f.telemetry.fw_patch);
+}
+
+// Al ENVIAR se es estricto: nada de lo anterior se puede producir con encode_*.
+static void test_encode_refuses_semantically_invalid_telemetry(void) {
+  uint8_t out[kMaxFrameLen];
+  Telemetry ok;
+  memset(&ok, 0, sizeof(ok));
+  ok.flags = 0x06; ok.lat_e6 = 1000000; ok.lon_e6 = 1000000; ok.battery_pct = 85;
+  TEST_ASSERT_EQUAL_UINT32(23, encode_telemetry(0x0401, ok, out, sizeof(out)));  // control: lo valido si sale
+
+  Telemetry t = ok; t.flags = 0x03;                       // FIX = 3
+  TEST_ASSERT_EQUAL_UINT32(0, encode_telemetry(0x0401, t, out, sizeof(out)));
+  t = ok; t.flags = 0x04;                                 // sin fix pero con coordenadas
+  TEST_ASSERT_EQUAL_UINT32(0, encode_telemetry(0x0401, t, out, sizeof(out)));
+  t = ok; t.battery_pct = 150;                            // bateria imposible
+  TEST_ASSERT_EQUAL_UINT32(0, encode_telemetry(0x0401, t, out, sizeof(out)));
+  t = ok; t.lat_e6 = kMaxLatE6 + 1;                       // latitud fuera de rango
+  TEST_ASSERT_EQUAL_UINT32(0, encode_telemetry(0x0401, t, out, sizeof(out)));
+  t = ok; t.flags = 0xE6;                                 // bits reservados en 1
+  TEST_ASSERT_EQUAL_UINT32(0, encode_telemetry(0x0401, t, out, sizeof(out)));
+  t = ok; t.flags = 0x16;                                 // REINICIO sin FW_VERSION
+  TEST_ASSERT_EQUAL_UINT32(0, encode_telemetry(0x0401, t, out, sizeof(out)));
+  t.has_fw_version = true; t.fw_major = 1;                // con FW_VERSION si sale
+  TEST_ASSERT_TRUE(encode_telemetry(0x0401, t, out, sizeof(out)) > 0);
+  t = ok; t.battery_pct = kBatteryUnknown;                // 0xFF es un valor valido
+  TEST_ASSERT_TRUE(encode_telemetry(0x0401, t, out, sizeof(out)) > 0);
+}
+
+// ACK: solo existen 4 resultados al enviar; al recibir se tolera uno nuevo.
+static void test_ack_result_encode_strict_decode_tolerant(void) {
+  uint8_t out[kMaxFrameLen];
+  for (uint8_t r = kAckOk; r <= kAckFailed; ++r) {
+    Ack a = {7, kCmdFindMe, r};
+    TEST_ASSERT_EQUAL_UINT32(12, encode_ack(0x0401, a, out, sizeof(out)));
+  }
+  Ack bad = {7, kCmdFindMe, 4};
+  TEST_ASSERT_EQUAL_UINT32(0, encode_ack(0x0401, bad, out, sizeof(out)));
+  bad.result = 0x7F;
+  TEST_ASSERT_EQUAL_UINT32(0, encode_ack(0x0401, bad, out, sizeof(out)));
+
+  // Un collar mas nuevo podria mandar un resultado que no conocemos: la trama
+  // esta bien formada y se decodifica; quien la use decide (ble_result_from_lora_ack -> 2).
+  uint8_t f[sizeof(kVecAckFindMe)];
+  memcpy(f, kVecAckFindMe, sizeof(f));
+  f[9] = 0x7F;
+  reseal(f, sizeof(f));
+  Frame fr;
+  TEST_ASSERT_EQUAL_INT(DecodeStatus::Ok, dec(f, sizeof(f), &fr));
+  TEST_ASSERT_EQUAL_UINT8(0x7F, fr.ack.result);
 }
 
 // =====================================================================
@@ -421,6 +577,14 @@ int main(void) {
   RUN_TEST(test_unknown_tlv_is_skipped);
   RUN_TEST(test_known_tlv_with_unexpected_length_is_ignored);
   RUN_TEST(test_plausible_telemetry);
+  RUN_TEST(test_no_fix_requires_zero_coordinates);
+  RUN_TEST(test_battery_must_be_0_to_100_or_unknown);
+  RUN_TEST(test_semantic_cases_through_decode);
+  RUN_TEST(test_reserved_flag_bits_make_the_frame_invalid);
+  RUN_TEST(test_reboot_without_fw_version_is_invalid);
+  RUN_TEST(test_duplicate_known_tlv_last_wins);
+  RUN_TEST(test_encode_refuses_semantically_invalid_telemetry);
+  RUN_TEST(test_ack_result_encode_strict_decode_tolerant);
   RUN_TEST(test_fuzz_decode_never_crashes);
   return UNITY_END();
 }

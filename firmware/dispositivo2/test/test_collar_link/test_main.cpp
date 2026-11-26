@@ -23,6 +23,18 @@ static Telemetry tel(uint16_t seq, uint8_t flags = kFlags3dListen) {
   t.lon_e6 = -58381592;
   t.battery_pct = 85;
   t.fix_age_s = 2;
+  if (flags & 0x10) {  // REINICIO: el contrato exige FW_VERSION (por defecto 1.0.0)
+    t.has_fw_version = true;
+    t.fw_major = 1;
+  }
+  return t;
+}
+
+// Telemetria REINICIO que incumple el contrato: sin FW_VERSION.
+static Telemetry tel_reboot_no_fw(uint16_t seq) {
+  Telemetry t = tel(seq, kFlagsReboot);
+  t.has_fw_version = false;
+  t.fw_major = 0;
   return t;
 }
 
@@ -137,6 +149,121 @@ static void test_reboot_forgets_report_interval(void) {
   TEST_ASSERT_EQUAL_UINT32(60, l.offline_timeout_s());
 }
 
+// Una trama REINICIO invalida NO puede dejar el estado a medio reiniciar.
+static void test_invalid_reboot_frame_changes_nothing(void) {
+  CollarLink l;
+  Telemetry first = tel(10);
+  first.has_fw_version = true;
+  first.fw_major = 1; first.fw_minor = 2; first.fw_patch = 3;
+  RX(l, first, 1000);
+  RX(l, tel(11), 2000);
+  l.set_report_interval_s(200);
+  TEST_ASSERT_EQUAL_UINT32(430, l.offline_timeout_s());
+
+  RxOutcome o = RX(l, tel(0, 0x13), 3000);  // REINICIO + FIX = 3 (imposible)
+  TEST_ASSERT_EQUAL_INT(RxResult::InvalidData, o.result);
+
+  TEST_ASSERT_EQUAL_UINT32(430, l.offline_timeout_s());   // el intervalo NO se olvido
+  TEST_ASSERT_EQUAL_UINT32(0, l.stats().reboot_frames);   // no se conto como reinicio
+  TEST_ASSERT_EQUAL_UINT16(11, l.last().seq);             // la ultima buena sigue
+  uint8_t fw[3] = {0, 0, 0};
+  TEST_ASSERT_TRUE(l.fw_version(fw));                     // la version NO se borro
+  TEST_ASSERT_EQUAL_UINT8(1, fw[0]);
+  // El historial sigue intacto: repetir el SEQ 11 sigue siendo duplicado.
+  TEST_ASSERT_EQUAL_INT(RxResult::Duplicate, RX(l, tel(11), 4000).result);
+  // Y la referencia de secuencia tambien: el 12 es consecutivo, no una perdida.
+  RX(l, tel(12), 5000);
+  TEST_ASSERT_EQUAL_UINT32(0, l.stats().lost);
+  TEST_ASSERT_EQUAL_UINT32(0, l.stats().out_of_order);
+}
+
+// Reinicio -> trama invalida -> trama valida: cada una hace lo suyo.
+static void test_reboot_then_invalid_then_valid_sequence(void) {
+  CollarLink l;
+  Telemetry r = tel(0, kFlagsReboot);
+  r.has_fw_version = true;
+  r.fw_major = 2;
+  RX(l, r, 1000);                                              // reinicio valido
+  TEST_ASSERT_EQUAL_INT(RxResult::InvalidData, RX(l, tel(1, 0x03), 2000).result);  // invalida
+  TEST_ASSERT_EQUAL_INT(RxResult::Accepted, RX(l, tel(1), 3000).result);           // valida
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().reboot_frames);
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().invalid);
+  TEST_ASSERT_EQUAL_UINT32(2, l.stats().accepted);
+  TEST_ASSERT_EQUAL_UINT32(0, l.stats().lost);                 // la invalida no cuenta como perdida
+  TEST_ASSERT_EQUAL_UINT16(1, l.last().seq);
+}
+
+// Reinicio cuyo SEQ coincide con el de una trama anterior: se acepta.
+static void test_reboot_with_same_seq_as_before_is_accepted(void) {
+  CollarLink l;
+  RX(l, tel(5), 1000);
+  RX(l, tel(6), 2000);
+  RxOutcome o = RX(l, tel(6, kFlagsReboot), 3000);
+  TEST_ASSERT_EQUAL_INT(RxResult::Accepted, o.result);
+  TEST_ASSERT_EQUAL_UINT32(0, l.stats().lost);
+  TEST_ASSERT_EQUAL_UINT32(0, l.stats().out_of_order);
+  // Tras el reinicio la secuencia continua desde la nueva referencia.
+  TEST_ASSERT_EQUAL_INT(RxResult::Accepted, RX(l, tel(7, kFlagsReboot), 4000).result);
+  TEST_ASSERT_EQUAL_UINT32(0, l.stats().lost);
+}
+
+// Decision 4/5: la version la trae toda trama REINICIO (si no, se rechaza), y
+// la de la ultima trama que la trajo es la vigente.
+static void test_fw_version_follows_the_last_reboot_frame(void) {
+  CollarLink l;
+  Telemetry a = tel(1);
+  a.has_fw_version = true;
+  a.fw_major = 1; a.fw_minor = 2; a.fw_patch = 3;
+  RX(l, a, 1000);
+  uint8_t fw[3] = {0, 0, 0};
+  TEST_ASSERT_TRUE(l.fw_version(fw));
+  TEST_ASSERT_EQUAL_UINT8(2, fw[1]);
+
+  // El collar se reinicia con firmware nuevo 2.0.0: la tanda de 3 tramas la trae.
+  for (uint16_t i = 0; i < 3; ++i) {
+    Telemetry b = tel(i, kFlagsReboot);
+    b.fw_major = 2; b.fw_minor = 0; b.fw_patch = 0;
+    TEST_ASSERT_EQUAL_INT(RxResult::Accepted, RX(l, b, 2000 + i * 1000).result);
+    TEST_ASSERT_TRUE(l.fw_version(fw));
+    TEST_ASSERT_EQUAL_UINT8(2, fw[0]);
+  }
+  // Una trama normal no la borra.
+  RX(l, tel(3), 6000);
+  TEST_ASSERT_TRUE(l.fw_version(fw));
+  TEST_ASSERT_EQUAL_UINT8(2, fw[0]);
+}
+
+// Decision 4: REINICIO sin FW_VERSION se rechaza SIN efectos (ni reinicio, ni
+// version borrada, ni historial limpio), se cuenta, y prueba que el enlace vive.
+static void test_reboot_without_fw_is_rejected_without_side_effects(void) {
+  CollarLink l;
+  Telemetry a = tel(10);
+  a.has_fw_version = true;
+  a.fw_major = 1; a.fw_minor = 2; a.fw_patch = 3;
+  RX(l, a, 1000);
+  l.set_report_interval_s(200);
+
+  RxOutcome o = RX(l, tel_reboot_no_fw(0), 2000);
+  TEST_ASSERT_EQUAL_INT(RxResult::InvalidData, o.result);
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().reboot_without_fw_frames);
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().invalid);
+  TEST_ASSERT_EQUAL_UINT32(0, l.stats().reboot_frames);
+  TEST_ASSERT_EQUAL_UINT32(430, l.offline_timeout_s());  // intervalo NO olvidado
+  TEST_ASSERT_EQUAL_UINT16(10, l.last().seq);
+  uint8_t fw[3] = {0, 0, 0};
+  TEST_ASSERT_TRUE(l.fw_version(fw));                    // la version NO se borro
+  TEST_ASSERT_EQUAL_UINT8(1, fw[0]);
+  TEST_ASSERT_EQUAL_INT(RxResult::Duplicate, RX(l, tel(10), 3000).result);  // historial intacto
+  // Un collar que SIEMPRE omite FW: sus 3 tramas REINICIO se pierden y luego
+  // funciona normal (las siguientes ya no traen REINICIO).
+  CollarLink m;
+  for (uint16_t i = 0; i < 3; ++i) RX(m, tel_reboot_no_fw(i), 1000 * (i + 1));
+  TEST_ASSERT_FALSE(m.has_data());
+  TEST_ASSERT_TRUE(m.online());
+  TEST_ASSERT_EQUAL_INT(RxResult::Accepted, RX(m, tel(3), 5000).result);
+  TEST_ASSERT_FALSE(m.fw_version(fw));
+}
+
 // =====================================================================
 // 5. Trazabilidad: perdidas y desorden
 // =====================================================================
@@ -193,6 +320,78 @@ static void test_out_of_range_latitude_is_dropped(void) {
   bad.lat_e6 = 95000000;  // 95 grados
   TEST_ASSERT_EQUAL_INT(RxResult::InvalidData, RX(l, bad, 2000).result);
   TEST_ASSERT_EQUAL_UINT16(1, l.last().seq);  // sigue la ultima buena
+}
+
+// Decisiones 1 y 2: contradicciones e imposibles se descartan.
+static void test_no_fix_with_coordinates_is_dropped(void) {
+  CollarLink l;
+  RX(l, tel(1), 1000);
+  Telemetry bad = tel(2, 0x04);  // FIX = 0 pero con las coordenadas de tel()
+  TEST_ASSERT_EQUAL_INT(RxResult::InvalidData, RX(l, bad, 2000).result);
+  TEST_ASSERT_EQUAL_UINT16(1, l.last().seq);
+
+  Telemetry ok = tel(3, 0x04);   // FIX = 0 con coordenadas en cero: bien
+  ok.lat_e6 = 0;
+  ok.lon_e6 = 0;
+  TEST_ASSERT_EQUAL_INT(RxResult::Accepted, RX(l, ok, 3000).result);
+}
+
+static void test_battery_out_of_range_is_dropped(void) {
+  CollarLink l;
+  Telemetry bad = tel(1);
+  bad.battery_pct = 150;
+  TEST_ASSERT_EQUAL_INT(RxResult::InvalidData, RX(l, bad, 1000).result);
+  TEST_ASSERT_FALSE(l.has_data());
+  Telemetry unknown = tel(1);
+  unknown.battery_pct = 0xFF;  // "desconocida" es un valor valido
+  TEST_ASSERT_EQUAL_INT(RxResult::Accepted, RX(l, unknown, 2000).result);
+  TEST_ASSERT_EQUAL_UINT8(0xFF, l.last().battery_pct);
+}
+
+// Decision 3: bits reservados en 1 se rechazan sin efectos y se cuentan aparte.
+static void test_reserved_flag_bits_are_rejected_and_counted(void) {
+  CollarLink l;
+  RX(l, tel(1), 500);
+  RxOutcome o = RX(l, tel(2, 0xE6), 1000);  // 3D + escucha + bits 5-7 en 1
+  TEST_ASSERT_EQUAL_INT(RxResult::InvalidData, o.result);
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().reserved_flag_frames);
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().invalid);
+  TEST_ASSERT_EQUAL_UINT16(1, l.last().seq);    // no se guardo
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().accepted);
+  TEST_ASSERT_TRUE(l.online());                 // pero probo que el enlace vive
+  RX(l, tel(2), 2000);
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().reserved_flag_frames);  // una normal no suma
+  // Una trama que incumple por otra causa no suma a este contador.
+  RX(l, tel(3, 0x03), 3000);  // FIX = 3
+  TEST_ASSERT_EQUAL_UINT32(1, l.stats().reserved_flag_frames);
+  TEST_ASSERT_EQUAL_UINT32(2, l.stats().invalid);
+}
+
+// Una trama invalida NO actualiza la ubicacion ni su antiguedad, pero prueba vida.
+static void test_invalid_frame_keeps_location_and_age_but_proves_life(void) {
+  CollarLink l;
+  RX(l, tel(1), 1000);
+  Telemetry bad = tel(2);
+  bad.battery_pct = 150;
+  bad.lat_e6 = 1234567;  // si se aceptara, cambiaria la ubicacion guardada
+  RX(l, bad, 30000);
+  TEST_ASSERT_EQUAL_INT32(-34603722, l.last().lat_e6);          // ubicacion intacta
+  TEST_ASSERT_EQUAL_UINT32(29, l.seconds_since_data(30000));    // antiguedad: desde la ultima BUENA
+  TEST_ASSERT_FALSE(l.poll(30000 + 59000));                     // pero el enlace esta vivo
+  TEST_ASSERT_TRUE(l.poll(30000 + 60000));
+}
+
+// Un ACK valido prueba vida pero no toca la ultima ubicacion ni su antiguedad.
+static void test_ack_updates_connection_but_not_location(void) {
+  CollarLink l;
+  RX(l, tel(1), 1000);
+  l.on_ack(-100, 3, 50000);
+  TEST_ASSERT_EQUAL_INT32(-34603722, l.last().lat_e6);
+  TEST_ASSERT_EQUAL_INT32(-58381592, l.last().lon_e6);
+  TEST_ASSERT_EQUAL_UINT16(1, l.last().seq);
+  TEST_ASSERT_EQUAL_UINT32(49, l.seconds_since_data(50000));  // sigue contando desde la telemetria
+  TEST_ASSERT_EQUAL_INT(-100, l.rssi_dbm());                  // la conexion si se actualizo
+  TEST_ASSERT_FALSE(l.poll(50000 + 59000));                   // y cuenta como vida
 }
 
 // =====================================================================
@@ -368,11 +567,21 @@ int main(void) {
   RUN_TEST(test_without_reboot_flag_same_seq_is_duplicate);
   RUN_TEST(test_reboot_does_not_count_lost_frames);
   RUN_TEST(test_reboot_forgets_report_interval);
+  RUN_TEST(test_invalid_reboot_frame_changes_nothing);
+  RUN_TEST(test_reboot_then_invalid_then_valid_sequence);
+  RUN_TEST(test_reboot_with_same_seq_as_before_is_accepted);
+  RUN_TEST(test_fw_version_follows_the_last_reboot_frame);
+  RUN_TEST(test_reboot_without_fw_is_rejected_without_side_effects);
   RUN_TEST(test_lost_frames_are_counted);
   RUN_TEST(test_seq_wraparound_is_not_a_loss);
   RUN_TEST(test_out_of_order_is_counted_and_accepted);
   RUN_TEST(test_implausible_data_is_dropped_but_link_is_alive);
   RUN_TEST(test_out_of_range_latitude_is_dropped);
+  RUN_TEST(test_no_fix_with_coordinates_is_dropped);
+  RUN_TEST(test_battery_out_of_range_is_dropped);
+  RUN_TEST(test_reserved_flag_bits_are_rejected_and_counted);
+  RUN_TEST(test_invalid_frame_keeps_location_and_age_but_proves_life);
+  RUN_TEST(test_ack_updates_connection_but_not_location);
   RUN_TEST(test_offline_after_60s_when_interval_unknown);
   RUN_TEST(test_offline_timeout_follows_interval);
   RUN_TEST(test_offline_timeout_formula_edges);

@@ -166,7 +166,10 @@ DecodeStatus decode_frame(const uint8_t* buf, size_t n, uint16_t expected_dev_id
 bool telemetry_is_plausible(const Telemetry& t) {
   const uint8_t fix = t.fix();
   if (fix > 2) return false;  // FIX = 3 no existe en LoRa
-  if (fix == 0) return true;
+  if (t.reserved_bits_set()) return false;               // bits 5-7 deben ser 0
+  if (t.reboot() && !t.has_fw_version) return false;     // FW_VERSION obligatorio con REINICIO
+  if (t.battery_pct > 100 && t.battery_pct != kBatteryUnknown) return false;
+  if (fix == 0) return t.lat_e6 == 0 && t.lon_e6 == 0;  // sin fix: la especificacion pide 0
   return t.lat_e6 >= -kMaxLatE6 && t.lat_e6 <= kMaxLatE6 && t.lon_e6 >= -kMaxLonE6 &&
          t.lon_e6 <= kMaxLonE6;
 }
@@ -175,6 +178,8 @@ size_t encode_telemetry(uint16_t dev_id, const Telemetry& t, uint8_t* out, size_
   const size_t need = kTelemetryBaseLen + (t.has_fw_version ? kTlvHeaderLen + kTlvFwLen : 0) +
                       (t.has_gps_quality ? kTlvHeaderLen + kTlvGpsLen : 0);
   if (out == nullptr || need > kMaxFrameLen || need > cap) return 0;
+  // Al enviar no se produce nada que el receptor deba descartar (misma regla que al recibir).
+  if (!telemetry_is_plausible(t)) return 0;
 
   put_header(out, FrameType::Telemetry, dev_id);
   wr_be16(out + kOffSeq, t.seq);
@@ -217,6 +222,7 @@ size_t encode_command(uint16_t dev_id, const Command& c, uint8_t* out, size_t ca
 
 size_t encode_ack(uint16_t dev_id, const Ack& a, uint8_t* out, size_t cap) {
   if (out == nullptr || kMinFrameLen > cap) return 0;
+  if (a.result > kAckFailed) return 0;  // solo existen OK, UNSUPPORTED, INVALID_PARAM, FAILED
 
   put_header(out, FrameType::Ack, dev_id);
   out[kOffCmdId] = a.cmd_id;

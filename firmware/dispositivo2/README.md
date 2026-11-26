@@ -3,6 +3,26 @@
 Puente LoRa <-> BLE entre el collar y la app Ovenbird Smart.
 Estado: **en construccion**. Este README crece junto con el codigo.
 
+> **Contrato estricto al recibir.** Una trama que incumple la especificacion comun (bits
+> reservados en 1, `REINICIO` sin `FW_VERSION`) se descarta, igual que los datos imposibles.
+> Una trama rechazada por esto **igual prueba que el enlace esta vivo** (su CRC es valido):
+> el collar sigue figurando online y la posicion simplemente envejece. Al ENVIAR la unidad
+> aplica la misma regla, asi que un collar o una unidad nuestros nunca producen esas tramas.
+> Si la catedra o los otros grupos prefirieran tolerancia, el cambio esta en
+> `telemetry_is_plausible()` (dos lineas).
+>
+> **Alcance de lo que hay hoy.** Lo implementado es la **logica pura** (codecs, estado
+> del enlace, puente de comandos, la pieza `Unit` que los une y la consola de
+> desarrollo), probada en la PC con `g++` contra **radio y BLE simulados en memoria**.
+> Esas pruebas **no equivalen a haber validado el firmware en el ESP32**.
+>
+> `src/main.cpp`, `platformio.ini` y el proyecto Wokwi **estan escritos pero NUNCA se
+> compilaron con el toolchain real del ESP32 ni se corrieron en Wokwi** (el entorno donde
+> se desarrollo no podia descargar PlatformIO). Lo unico que se ejecuto es `main.cpp`
+> contra un `Arduino.h` **falso** (`make check-main`). Tampoco hay driver de radio LoRa, BLE
+> real ni UI: la **integracion con el hardware no esta terminada**, y la app Ovenbird Smart
+> todavia **no puede emparejarse** con esta unidad (el BLE es simulado).
+
 ## Estado de implementacion
 
 | Modulo | Estado | Donde |
@@ -13,9 +33,16 @@ Estado: **en construccion**. Este README crece junto con el codigo.
 | `ble_codec` (LOCATION/STATUS/COMMAND/ACK en little-endian, validacion de COMMAND, conversiones LoRa->BLE) | hecho, con tests | `lib/ble_codec` |
 | Helpers de bytes (big y little-endian) | hecho | `lib/bytes` |
 | `CollarLink` (duplicados, reinicio, online/offline, antiguedad, trazabilidad) | hecho, con tests | `lib/collar_link` |
-| `CommandBridge` (ACK real, cola, timeouts) | pendiente | |
-| `IRadio` / `RadioSim` / `RadioLoRa`, `IBle` / `BleSim` / `BleNimBLE` | pendiente | |
-| UI (OLED/LED/buzzer), `main.cpp`, `config.h`, watchdog | pendiente | |
+| `CommandBridge` (ACK real, cola, reintentos, timeouts, mapeo BLE<->LoRa) | hecho, con tests | `lib/command_bridge` |
+| `IRadio` + `RadioSim` (radio simulada en memoria, con inyeccion de fallas) | hecho, con tests | `lib/radio` |
+| `IBle` + `BleSim` (la "app" simulada: conecta, escribe COMMAND, recibe notificaciones) | hecho, con tests | `lib/ble` |
+| `Unit` (une radio -> enlace -> puente -> BLE; un solo `tick()` llama a todos los `poll()`) | hecho, con tests contra los simuladores | `lib/unit` |
+| `RadioLoRa` (driver real SX1278) y `BleNimBLE` (BLE real) | **pendiente** (necesitan la placa o librerias de Arduino) | |
+| Adaptador serie para Wokwi (`Serial2` <-> `RadioSim`) | escrito en `src/main.cpp`, sin probar en Wokwi | `src/main.cpp` |
+| Consola de desarrollo: simula la app BLE y un collar por texto (`LineReader`, parser, formato, `DevHost`) | hecho, con tests | `lib/console` |
+| `config.h` (DEV_ID, pines, velocidades), `src/main.cpp` (pegamento Arduino), `platformio.ini`, `wokwi.toml`, `diagram.json` | escrito, **sin compilar con el toolchain real** | `include/`, `src/`, raiz |
+| Verificacion de `main.cpp` con un `Arduino.h` falso y puertos simulados | hecho (`make check-main`) | `tools/arduino_stub` |
+| UI (OLED/LED/buzzer) y watchdog | **pendiente** | |
 
 ## Como correr las pruebas
 
@@ -23,14 +50,33 @@ Requisitos: `g++` (C++11) y `make`. No hace falta placa ni simulador.
 
     make test
 
-Compila `lib/` (logica pura, sin Arduino) con AddressSanitizer y UBSan y corre:
+En Windows, sin `make` ni WSL: `powershell -ExecutionPolicy Bypass -File .\test.ps1`
+(hace lo mismo con `g++`, pero **sin** AddressSanitizer/UBSan ni `-Werror`, que no
+siempre estan disponibles en MinGW; ese script todavia no se probo en Windows).
+
+Compila `lib/` (logica pura, sin Arduino) con AddressSanitizer y UBSan y corre (al final
+tambien `make check-main`, ver abajo):
 
 - el CRC (incluye el vector `"123456789" -> 0x29B1`);
 - los **6 vectores oficiales del perfil BLE** (leer y volver a escribir los bytes);
 - los **8 vectores oficiales** de la especificacion LoRa: decodifican con los campos
   esperados y, al re-codificarlos, producen exactamente los mismos bytes;
 - un caso negativo por cada paso de validacion, TLV desconocidos y fuzzing
-  (bytes al azar, tramas truncadas, falsos SYNC).
+  (bytes al azar, tramas truncadas, falsos SYNC);
+- las reglas semanticas de la telemetria (FIX, coordenadas, bateria, bits reservados,
+  REINICIO sin FW_VERSION, TLV repetido) tanto al recibir como al codificar;
+- los simuladores por separado (si uno mintiera, todo lo de arriba daria falsa confianza);
+- la unidad completa con simuladores: telemetria oficial -> BLE convertida, `find_me` y
+  `set_interval` de punta a punta, ACK real vs. sin respuesta, collar en ahorro, escrituras
+  BLE mal formadas, offline/online, vuelta de `millis()` y un test de caos con ASan/UBSan
+  donde todo lo que la unidad transmite debe ser una trama valida;
+- la consola: parser con entradas hostiles y fuzzing, formato de texto, armado de lineas
+  desde el puerto serie, y la consola manejando la unidad completa;
+- `check-main`: ejecuta `setup()`/`loop()` de `src/main.cpp` con un `Arduino.h` falso, puertos
+  serie simulados y reloj controlado. Comprueba el **pegamento** (mover bytes, armar lineas,
+  vaciar la radio, offline). No prueba hardware ni la compilacion con el Arduino real;
+- el estado del enlace: duplicados, reinicios (incluido uno invalido), perdidas,
+  desorden, vuelta de `SEQ` y de `millis()`, online/offline y antiguedad saturada.
 
 Los tests usan la API de Unity. `test/shim/unity.h` es un reemplazo minimo solo
 para correr con `g++`; con PlatformIO se usara el Unity real (`pio test -e native`,
@@ -49,21 +95,112 @@ pendiente de configurar y de validar).
 | Tests contra los bytes oficiales, casos negativos y fuzzing con sanitizers | Verificabilidad |
 | `ble_codec` solo arma/lee bytes: no usa Bluetooth. La parte que habla BLE de verdad sera una capa fina aparte | Independencia (BLE no se puede simular en Wokwi) |
 | COMMAND (de la app) exige largo exacto de 5 bytes y rangos antes de actuar | Entradas no confiables |
-| Posicion sin fix: lat/lon/ts en 0; datos absurdos (FIX=3, coordenadas fuera de rango) se rechazan | Integridad |
+| Posicion sin fix: lat/lon/ts en 0 hacia BLE | Interoperabilidad (perfil BLE v1) |
 | Conversiones con aritmetica de 64 bits y saturacion (nunca "dan la vuelta") | Estabilidad |
 | `CollarLink` no lee el reloj: recibe `now_ms` y resta uint32 sin signo (sigue bien cuando `millis()` da la vuelta) | Estabilidad, Verificabilidad |
-| Duplicados: se comparan contra los ultimos 4 SEQ; un REINICIO borra el historial y el intervalo conocido | Integridad, Trazabilidad |
-| Toda trama valida (aun duplicada o con datos absurdos) prueba que el enlace vive; solo las aceptadas actualizan el dato | Tolerancia a fallas de enlace |
+| Duplicados: se comparan contra los ultimos 4 SEQ; un REINICIO borra el historial, la referencia de secuencia anterior y el intervalo conocido | Integridad, Trazabilidad |
+| Toda trama con CRC valido (aun duplicada o con datos imposibles) prueba que el enlace vive; solo las aceptadas actualizan el dato | Tolerancia a fallas de enlace |
+| `CollarLink` **valida antes de aplicar efectos**: una trama REINICIO invalida no borra historial, intervalo ni version (no deja el estado a medio reiniciar) | Integridad, Recuperacion, Estado seguro |
 | Contadores de aceptadas, duplicadas, invalidas, perdidas y desordenadas | Trazabilidad, Diagnostico |
+| ACK real: `submit()` nunca responde ok; solo rechaza (2 invalido, 1 cola llena). El ok sale unicamente con el ACK del collar; si no contesta, 3 | Tolerancia a fallas de enlace, Estado seguro |
+| Reintentos acotados (3) repitiendo el mismo CMD_ID; el collar es idempotente | Eficiencia, Integridad |
+| Timeout con tope duro y piso de 60 s; un collar en ahorro espera su ventana en vez de rendirse a los pocos segundos | Tolerancia a fallas de enlace, Interoperabilidad |
+| El puente pide transmitir/notificar via `IBridgeOutput`, sin radio ni BLE reales | Independencia, Verificabilidad |
+| `IRadio` es una interfaz de **bytes**, no de tramas: la unidad siempre pasa lo que lee por `FrameStream`, asi sirve igual para el flujo serie de `RadioSim` que para los paquetes de `RadioLoRa` | Modularidad, Independencia del hardware |
+| `Unit::tick(now_ms)` es el unico lugar que llama a los `poll()` y no lee el reloj ni toca hardware | Verificabilidad, Recuperacion (offline, reintentos y timeouts no dependen de que el integrador se acuerde) |
+| Trabajo acotado por vuelta del loop (maximo 8 lecturas de radio y 4 escrituras BLE) | Estabilidad (un flujo de bytes sin fin no deja sin tiempo al resto) |
+| Si la radio no acepta una trama, se cuenta (`radio_tx_failed`) y el comando termina en "sin respuesta" (3): nunca queda pendiente | Tolerancia a fallas, Estado seguro |
+| Escritura BLE de largo != 5: nunca se ejecuta; si trae al menos un `cmd_id` se contesta "no soportado" (2) para que la app no espere | Entradas no confiables, Estado seguro |
+| `STATUS.seq` es un contador propio que sube en cada publicacion (no copia el `SEQ` del collar), asi un reinicio del collar no hace que la nube descarte datos | Interoperabilidad (spec §4.4) |
+| `LOCATION` y `STATUS` tienen un valor inicial valido ("sin posicion", bateria desconocida) desde el primer `tick()`; al conectarse la app se reenvian los ultimos valores | Interoperabilidad (perfil BLE v1), Recuperacion |
+| Sin app conectada no se publica nada periodico; con app, `STATUS` se refresca cada 10 s para que `age_s` no quede viejo | Eficiencia (decision a confirmar, ver limitaciones) |
+| `main.cpp` es solo pegamento (mueve bytes entre puertos y logica); todo lo que decide algo vive en `lib/` y se prueba en la PC | Verificabilidad, Independencia (se reduce lo que solo se puede probar en placa) |
+| Como Wokwi no simula Bluetooth, la app y el collar se manejan por texto desde el monitor serie (`DevHost`). Los comandos que fingen ser el collar (`tel`, `reboot`, `ack`, `rx`) se pueden apagar (`ALLOW_COLLAR_SIM 0`) | Verificabilidad, Seguridad (en produccion nada puede inyectar tramas) |
+| La consola puede mandar valores invalidos a proposito (`find 61`, `cmd 9 7 1`): quien los rechaza es la unidad, no la consola | Entradas no confiables (se prueba el rechazo real) |
+| Lineas de consola con tope fijo (96): una mas larga se descarta entera, nunca se trunca ni desborda | Estabilidad, Entradas no confiables |
+| Trabajo acotado por vuelta del loop tambien en los puertos (maximo 64 bytes de cada uno) | Estabilidad |
+| El primer `CMD_ID` de LoRa sale de `esp_random()` en cada arranque (el collar ignora un CMD_ID repetido) | Interoperabilidad, Recuperacion tras reinicio |
+| `config.h` sin secretos (la unidad no habla con la nube); valores locales en `include/config_local.h`, fuera del repositorio | Secretos, Configurabilidad |
 | La regla "datos absurdos" vive en un solo lugar (`telemetry_is_plausible`) y la usan `CollarLink` y `ble_codec` | Modularidad (sin duplicacion) |
+
+### Reglas semanticas de la telemetria (decisiones de diseno del equipo)
+
+La especificacion fija el formato (`LAT/LON = 0` si `FIX = 0`, `BAT` 0-100 o `0xFF`,
+bits 5-7 de `FLAGS` en 0, `FW_VERSION` obligatorio con `REINICIO = 1`) pero **no dice
+que hacer cuando el collar lo incumple**: su orden de validacion son solo los 7 pasos
+estructurales. Lo que sigue lo decidimos nosotros; no es un requisito de la catedra.
+
+La idea general: **rechazar lo imposible, contradictorio o que incumple el contrato**
+(no mostrarle al usuario una posicion en la que no se puede confiar) y **tolerar solo lo
+que la especificacion manda ignorar** (TLV desconocidos, largos inesperados en TLV conocidos). Rechazar una trama *no* hace pensar que el
+collar esta caido: su CRC era valido, asi que cuenta como "esta vivo".
+
+| Caso al RECIBIR | Decision | Por que (requisito no funcional) |
+| --- | --- | --- |
+| `FIX` = 3 | Rechazar | Valor inexistente en LoRa. Integridad |
+| `FIX` = 0 con LAT/LON distintos de 0 | Rechazar | La trama se contradice; no se confia en su contenido. Integridad |
+| `BAT` fuera de 0-100 y distinto de `0xFF` | Rechazar | Regla simple y uniforme: un campo fijo con valor imposible descarta la trama. Costo conocido: se pierde esa ubicacion. Integridad, Verificabilidad |
+| LAT/LON fuera de rango con `FIX` = 1 o 2 | Rechazar | Posicion imposible. Integridad |
+| Bits reservados de `FLAGS` (5-7) en 1 | **Rechazar** (cuenta en `reserved_flag_frames`) | La especificacion los fija en 0. Un emisor que incumple el contrato pudo interpretar mal el resto de la trama: mejor perder esa posicion que mostrarla como cierta. Ademas el defecto se ve en la primera prueba cruzada entre grupos en vez de quedar oculto. Integridad, Interoperabilidad (comprobacion), Diagnostico |
+| `REINICIO` = 1 sin `FW_VERSION` | **Rechazar** (cuenta en `reboot_without_fw_frames`) | La especificacion exige el TLV. Rechazar sin ningun efecto: no se limpia el historial ni el intervalo. Costo conocido: un collar que siempre lo omite pierde sus 3 tramas de reinicio y luego funciona normal. Integridad |
+| Respuesta a `REQUEST_TELEMETRY` sin `FW_VERSION` | No se comprueba | La unidad no distingue esa telemetria de una normal. **Limitacion** |
+| Version de firmware | La de la ultima trama aceptada que la trajo | Toda trama REINICIO aceptada la trae, asi que tras un reinicio se actualiza sola. Integridad |
+| TLV conocido repetido | Gana el **ultimo**; sin rechazar | La especificacion no lo define; caso que un collar bien hecho no produce. Se documenta para que sea predecible. Verificabilidad |
+| TLV conocido con largo distinto al esperado | Se ignora | Igual que los desconocidos. Interoperabilidad |
+| `ACK` con `RESULT` fuera de 0-3 | Se decodifica; `ble_result_from_lora_ack` lo mapea a 2 | Un collar mas nuevo podria definir otro; la app recibe un error, nunca un "ok" falso |
+
+Al **ENVIAR** somos estrictos (lo que se produce nunca debe obligar al otro a tolerar):
+`encode_telemetry` aplica exactamente la misma regla que el receptor
+(`telemetry_is_plausible`); `encode_command` controla `PLEN` y capacidad; `encode_ack` solo emite
+resultados 0-3. En todos los casos devuelven 0 bytes.
+
+## Como probarlo en Wokwi (escrito, SIN verificar)
+
+Nada de esto se corrio todavia en Wokwi ni en una placa. Es lo que deberia funcionar:
+
+1. En VS Code: extensiones **PlatformIO IDE** y **Wokwi Simulator** (esta ultima pide una
+   licencia gratuita desde `F1 -> Wokwi: Request a New License`).
+2. Compilar: `pio run -e esp32dev` (genera `.pio/build/esp32dev/firmware.bin`).
+3. `F1 -> Wokwi: Start Simulator`. En la terminal serie aparece
+   `Unidad Grupo 4 lista (DEV_ID 0x0401). Escribi help.`
+4. Probar, por ejemplo:
+
+        connect              la app se conecta (se publican LOCATION y STATUS)
+        tel 1 2 85           el collar manda telemetria: aparece LOCATION y STATUS
+        find 10              la app pide hacer sonar el collar: sale una trama por UART2...
+        ack 1 2 0            ...y recien cuando el "collar" confirma llega COMMAND_ACK ok
+        find 61              fuera de rango: la unidad responde "NO SOPORTADO" sin usar la radio
+        status               contadores internos
+
+   `rx <bytes hex>` permite inyectar tramas crudas (por ejemplo con CRC invalido) para ver
+   como se descartan.
+5. Para conectar un collar de verdad (el Nano de otro grupo) cruzar en `diagram.json`
+   `esp:RX2`/`esp:TX2` con el TX/RX del Nano a 115200 8N1.
+
+Si algo no compila con el toolchain real (por ejemplo el `#include <esp_system.h>` que usa
+`esp_random()`, o los nombres de `Serial2.begin`), es **esperable**: nunca se probo ahi.
+
+## Como pasar a hardware real
+
+`Unit` no sabe si debajo hay hardware o simuladores. `main.cpp` hoy instancia `RadioSim` y
+`BleSim`; cuando existan `RadioLoRa` y `BleNimBLE` (que implementan `IRadio` e `IBle`) se
+reemplazan ahi, se pone `ALLOW_COLLAR_SIM 0` y la logica no cambia. `DEV_ID` sale de
+`include/config.h`, nunca esta fijo en la logica.
 
 ## Limitaciones conocidas
 
-- El codec valida la **estructura** de la trama, no la **semantica** de los datos
-  (por ejemplo, lat/lon fuera de rango o `FIX = 3`). Eso corresponde a `CollarLink`.
+- `decode_frame` valida solo la **forma** de la trama. La semantica de los datos
+  vive aparte, en `telemetry_is_plausible` (una sola regla, usada por `CollarLink` y
+  por `ble_codec`); quien integre debe pasar cada telemetria por `CollarLink`.
+- La validacion semantica no cubre `FIX_AGE` ni la coherencia entre campos mas alla de
+  lo listado arriba.
 - El parser de flujo no tiene timeout entre bytes: un encabezado falso con `LEN`
   grande retiene una trama real hasta completar `LEN` bytes. Con `RadioLoRa` no
   aplica (entrega paquetes completos); con `RadioSim` se resuelve al llegar mas bytes.
+- `CommandBridge` mantiene un solo comando en vuelo y una cola de 4. Los tiempos
+  (3 reintentos cada 1 s; ventana de 700 ms para collares en ahorro; piso de 60 s)
+  son decisiones de diseño a validar con el equipo y la catedra: la especificacion
+  no los fija del todo.
 - Anti-repeticion limitada: solo se recuerdan los ultimos 4 SEQ. Una trama capturada
   y repetida mas tarde con un SEQ viejo se acepta (y se cuenta como `out_of_order`).
   Rechazar los SEQ "hacia atras" podria dejar la unidad trabada si el collar se
@@ -71,7 +208,22 @@ pendiente de configurar y de validar).
   real requiere firmar las tramas, que cambia el protocolo comun.
 - Con REINICIO=1 se borra el historial en cada una de las 3 tramas, asi que una de
   ellas repetida se acepta dos veces (inofensivo: el mismo dato).
-- `CollarLink` supone que se llama a `poll()` en cada vuelta del loop.
+- Hay que llamar a `Unit::tick(millis())` **en cada vuelta del `loop()`**: de eso dependen
+  online/offline, antiguedad saturada, reintentos y timeouts. `tick()` ya llama a todos los
+  `poll()` (probado con simuladores), pero como `main.cpp` todavia no existe, que de verdad
+  se llame periodicamente en el ESP32 **no esta verificado**: es un requisito para quien integre.
+- `RadioSim` y `BleSim` modelan el **contrato** que la unidad debe cumplir (que se publique,
+  que no se pierdan escrituras, que sin conexion no haya notificaciones), no el
+  comportamiento de un SX1278 ni de un celular reales. Que `Unit` pase con ellos no
+  garantiza que pase con el hardware.
+- `kStatusRefreshMs` (10 s) y los topes por vuelta del loop son decisiones de diseño: la
+  especificacion no fija una frecuencia de refresco de `STATUS`. A confirmar con la catedra.
+- `main.cpp` usa `esp_random()` de `<esp_system.h>`: en versiones nuevas del framework (IDF 5)
+  puede requerir `<esp_random.h>`. `platformio.ini` fija `espressif32@6.9.0`, pero no esta
+  verificado.
+- La consola de desarrollo no reemplaza a la app real: hasta que exista `BleNimBLE` el
+  celular no ve esta unidad por Bluetooth.
+- Una escritura BLE vacia (largo 0) se descarta sin respuesta, y no frena a las siguientes.
 - `ble_codec` valida el FORMATO de los bytes BLE, no el comportamiento de un
   celular real conectado. BLE y el hardware real no se pueden validar sin placa.
 - El campo `ts` de LOCATION lo aporta quien llama; la unidad no tiene reloj con

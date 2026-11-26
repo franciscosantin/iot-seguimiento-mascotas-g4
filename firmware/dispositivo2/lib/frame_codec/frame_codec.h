@@ -32,6 +32,7 @@ constexpr uint8_t kFlagFixMask = 0x03;           // bits 0-1: 0=none 1=2D 2=3D
 constexpr uint8_t kFlagContinuousListen = 1 << 2;  // 1 = el collar escucha siempre
 constexpr uint8_t kFlagPowerSave = 1 << 3;
 constexpr uint8_t kFlagReboot = 1 << 4;          // 1 en las primeras 3 tramas tras reset
+constexpr uint8_t kFlagReservedMask = 0xE0;      // bits 5-7: reservados, hoy deben ser 0
 
 // Codigos de comando (CMD_CODE)
 constexpr uint8_t kCmdSetInterval = 0x01;       // PLEN=2, u16 segundos (5..3600)
@@ -77,6 +78,7 @@ struct Telemetry {
   bool continuous_listen() const { return (flags & kFlagContinuousListen) != 0; }
   bool power_save() const { return (flags & kFlagPowerSave) != 0; }
   bool reboot() const { return (flags & kFlagReboot) != 0; }
+  bool reserved_bits_set() const { return (flags & kFlagReservedMask) != 0; }
 };
 
 struct Command {
@@ -117,18 +119,34 @@ const char* to_string(DecodeStatus s);
 
 // Valida `buf[0..n)` (una trama completa) en el orden estricto de la
 // especificacion y devuelve al primer fallo. `out` solo es valido si Ok.
-// Los TLV desconocidos se saltan; un TLV conocido con largo distinto al
-// esperado tambien se ignora (tolerante, para no romper extensiones).
+// Politica de TLV (la especificacion solo dice "si se desconoce T, se saltan
+// L bytes"; el resto es decision de diseno, documentada en el README):
+//   - desconocido: se salta.
+//   - conocido con largo distinto al esperado: se ignora (no rompe extensiones).
+//   - conocido repetido: gana el ULTIMO.
+// decode_frame() solo valida la FORMA de la trama; el contrato semantico
+// (bits reservados, REINICIO con FW_VERSION, datos posibles) lo comprueba
+// telemetry_is_plausible() (ver abajo).
 DecodeStatus decode_frame(const uint8_t* buf, size_t n, uint16_t expected_dev_id, Frame* out);
 
 // ---- Validacion semantica ----
 // decode_frame() garantiza que la trama esta BIEN FORMADA; esto comprueba que
-// los DATOS tengan sentido: FIX en 0..2 y, si hay fix, lat/lon dentro de rango.
-// Con FIX = 0 las coordenadas se ignoran, asi que no se revisan.
+// los DATOS no se contradigan ni sean imposibles. Falla si:
+//   - FIX > 2 (el valor 3 no existe en LoRa);
+//   - BAT no esta en 0..100 ni es 0xFF (desconocida);
+//   - FIX = 0 y LAT/LON no son cero (la especificacion los define en 0);
+//   - FIX = 1 o 2 y LAT/LON salen de rango (|lat| <= 90, |lon| <= 180);
+//   - algun bit reservado de FLAGS (5-7) esta en 1 (la especificacion exige 0);
+//   - REINICIO = 1 sin el TLV FW_VERSION (la especificacion lo exige).
+// Un emisor que incumple el contrato puede haber interpretado mal el resto de
+// la trama: se descarta entera (decision del grupo: rechazo estricto).
 bool telemetry_is_plausible(const Telemetry& t);
 
 // ---- Codificacion ----
 // Devuelven el largo escrito, o 0 si no entra en `cap` o los datos no son validos.
+// Al ENVIAR se es estricto: encode_telemetry rechaza datos no plausibles,
+// bits reservados en 1 y REINICIO sin FW_VERSION; encode_ack rechaza un RESULT
+// fuera de los cuatro definidos (0..3).
 size_t encode_telemetry(uint16_t dev_id, const Telemetry& t, uint8_t* out, size_t cap);
 size_t encode_command(uint16_t dev_id, const Command& c, uint8_t* out, size_t cap);
 size_t encode_ack(uint16_t dev_id, const Ack& a, uint8_t* out, size_t cap);

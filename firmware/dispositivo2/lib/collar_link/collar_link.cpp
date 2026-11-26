@@ -57,8 +57,10 @@ void CollarLink::clear_history() {
 
 // Trazabilidad: distingue perdidas (SEQ salta hacia adelante) de retrocesos.
 // La resta se hace en 16 bits: funciona aunque SEQ de la vuelta (65535 -> 0).
-void CollarLink::count_gap(uint16_t seq, bool reboot) {
-  if (have_last_seq_ && !reboot) {
+// Tras un reinicio have_last_seq_ vale false (se borra en on_telemetry), asi que
+// la primera trama nueva no se compara con una secuencia de antes del reinicio.
+void CollarLink::count_gap(uint16_t seq) {
+  if (have_last_seq_) {
     const uint16_t gap = static_cast<uint16_t>(seq - last_seq_ - 1);
     if (gap == 0) {
       // consecutivo: nada se perdio
@@ -78,20 +80,27 @@ RxOutcome CollarLink::on_telemetry(const Telemetry& t, int8_t rssi_dbm, int8_t s
   out.result = RxResult::Accepted;
   out.online_changed = touch(rssi_dbm, snr_db, now_ms);
 
-  // El collar se reinicio: su SEQ vuelve a empezar y su intervalo vuelve al
-  // valor por defecto. Se borra el historial y se "olvida" el intervalo.
-  if (t.reboot()) {
-    clear_history();
-    interval_known_ = false;
-    ++stats_.reboot_frames;
-  }
-
-  // Trama bien formada pero con datos absurdos: el enlace esta vivo (ya se
-  // anoto arriba) pero el dato no se guarda.
+  // Trama bien formada pero con datos imposibles o contradictorios: el enlace
+  // esta vivo (ya se anoto arriba) pero la trama NO produce ningun otro efecto.
+  // Esta comprobacion va ANTES de tocar nada: una trama REINICIO invalida no
+  // puede dejar el estado a medio reiniciar.
   if (!telemetry_is_plausible(t)) {
     ++stats_.invalid;
+    if (t.reserved_bits_set()) ++stats_.reserved_flag_frames;
+    if (t.reboot() && !t.has_fw_version) ++stats_.reboot_without_fw_frames;
     out.result = RxResult::InvalidData;
     return out;
+  }
+
+  if (t.reboot()) {
+    // El collar se reinicio: su SEQ vuelve a empezar y su intervalo vuelve al
+    // valor por defecto. Se borra el historial, la referencia de secuencia
+    // anterior y el intervalo. La version de firmware (que pudo cambiar) la trae
+    // esta misma trama: telemetry_is_plausible() exige FW_VERSION con REINICIO.
+    clear_history();
+    have_last_seq_ = false;
+    interval_known_ = false;
+    ++stats_.reboot_frames;
   }
 
   if (seen_recently(t.seq)) {
@@ -100,7 +109,7 @@ RxOutcome CollarLink::on_telemetry(const Telemetry& t, int8_t rssi_dbm, int8_t s
     return out;
   }
 
-  count_gap(t.seq, t.reboot());
+  count_gap(t.seq);
   remember(t.seq);
 
   last_ = t;

@@ -9,26 +9,41 @@
 CXX      ?= g++
 CXXFLAGS := -std=c++11 -Wall -Wextra -Werror -g -O1 \
             -fsanitize=address,undefined -fno-omit-frame-pointer
-INCLUDES := -Ilib/bytes -Ilib/crc16 -Ilib/frame_codec -Ilib/ble_codec -Ilib/collar_link -Itest/shim
+INCLUDES := -Ilib/bytes -Ilib/crc16 -Ilib/frame_codec -Ilib/ble_codec -Ilib/collar_link -Ilib/command_bridge -Ilib/radio -Ilib/ble -Ilib/unit -Ilib/console -Itest/shim -Itest/support
 
 LIB_SRC  := lib/crc16/crc16.cpp \
             lib/frame_codec/frame_codec.cpp \
             lib/frame_codec/frame_stream.cpp \
             lib/ble_codec/ble_codec.cpp \
-            lib/collar_link/collar_link.cpp
+            lib/collar_link/collar_link.cpp \
+            lib/command_bridge/command_bridge.cpp \
+            lib/radio/radio_sim.cpp \
+            lib/ble/ble_sim.cpp \
+            lib/unit/unit.cpp \
+            lib/console/console.cpp \
+            lib/console/dev_host.cpp
 
-SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec test_collar_link
+SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec test_collar_link test_command_bridge test_sims test_unit test_console
 BINS     := $(addprefix build/,$(SUITES))
 
-.PHONY: test clean
+.PHONY: test clean check-main
 
-test: $(BINS)
+# Ejecuta src/main.cpp (setup/loop reales) en la PC con un Arduino.h FALSO. Prueba el
+# pegamento, NO el hardware ni la compilacion con el Arduino real.
+check-main: build/check_main
+	@./build/check_main
+
+build/check_main: src/main.cpp tools/arduino_stub/check_main.cpp $(LIB_SRC) $(wildcard lib/*/*.h) include/config.h
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) $(INCLUDES) -Iinclude -Itools/arduino_stub src/main.cpp tools/arduino_stub/check_main.cpp $(LIB_SRC) -o $@
+
+test: $(BINS) check-main
 	@for t in $(BINS); do \
 	  echo "=== $$t ==="; ./$$t || exit 1; \
 	done
 	@echo "TODOS LOS TESTS OK"
 
-build/%: test/%/test_main.cpp $(LIB_SRC) $(wildcard lib/*/*.h) $(wildcard test/vectors/*.h) test/shim/unity.h
+build/%: test/%/test_main.cpp $(LIB_SRC) $(wildcard lib/*/*.h) $(wildcard test/vectors/*.h) $(wildcard test/support/*.h) test/shim/unity.h
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $(INCLUDES) $< $(LIB_SRC) -o $@
 

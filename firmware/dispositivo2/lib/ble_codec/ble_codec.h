@@ -93,6 +93,11 @@ bool ble_decode_command(const uint8_t* data, size_t len, BleCommand* out);
 uint8_t ble_validate_command(const BleCommand& c);
 
 // ---- Conversiones LoRa -> BLE ----
+// RESULT del ACK del collar -> COMMAND_ACK.result de BLE:
+//   0x00 OK -> 0 (ok); 0x01 UNSUPPORTED / 0x02 INVALID_PARAM / 0x03 FAILED / otro -> 2.
+// (Las otras respuestas de BLE, 1 ocupado y 3 sin respuesta, las decide la unidad.)
+uint8_t ble_result_from_lora_ack(uint8_t lora_result);
+
 // FIX LoRa 0/1/2 -> BLE 0/2/3. Devuelve false si el valor LoRa no existe.
 bool ble_fix_from_lora(uint8_t lora_fix, uint8_t* ble_fix);
 
@@ -107,7 +112,8 @@ uint16_t ble_age_seconds(uint16_t fix_age_s, uint32_t elapsed_since_rx_s);
 //  - sin fix: lat/lon/ts van en 0 (la app no dibuja la posicion);
 //  - hdop: del TLV GPS_QUALITY si vino, si no 0xFFFF.
 // Devuelve false (y no hay posicion valida) si los datos son absurdos:
-// FIX = 3, latitud fuera de +-90 o longitud fuera de +-180.
+// FIX = 3, BAT imposible, sin fix con coordenadas distintas de cero, latitud
+// fuera de +-90 o longitud fuera de +-180 (ver telemetry_is_plausible).
 // `ts` lo aporta quien llama (0 si la unidad no conoce la hora).
 bool ble_location_from_telemetry(const Telemetry& t, uint32_t ts, BleLocation* out);
 

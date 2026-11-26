@@ -37,7 +37,8 @@ constexpr uint32_t kDataStaleAfterS = 65535;
 enum class RxResult : uint8_t {
   Accepted,     // dato nuevo: se guardo
   Duplicate,    // SEQ igual a uno de los ultimos 4: se descarto
-  InvalidData,  // trama bien formada pero con datos absurdos: se descarto
+  InvalidData,  // trama bien formada pero con datos imposibles/contradictorios: se descarto
+                // sin ningun efecto (salvo probar que el collar esta vivo)
 };
 
 struct RxOutcome {
@@ -50,7 +51,10 @@ struct LinkStats {
   uint32_t accepted;
   uint32_t duplicates;
   uint32_t invalid;
-  uint32_t reboot_frames;  // tramas con REINICIO = 1
+  uint32_t reboot_frames;  // tramas aceptables con REINICIO = 1
+  // De las tramas rechazadas (invalid), cuantas lo fueron por incumplir el contrato:
+  uint32_t reserved_flag_frames;      // bits reservados de FLAGS en 1
+  uint32_t reboot_without_fw_frames;  // REINICIO = 1 sin FW_VERSION
   uint32_t lost;           // telemetrias que se saltearon (huecos hacia adelante en SEQ)
   uint32_t out_of_order;   // SEQ que "retrocedio"
 };
@@ -90,7 +94,8 @@ class CollarLink {
 
   bool power_save() const { return has_data_ && last_.power_save(); }
 
-  // Version de firmware del collar (TLV 0x01), si alguna vez la informo.
+  // Version de firmware del collar (TLV 0x01), la de la ultima trama aceptada que
+  // la trajo. Toda trama REINICIO la trae (si no, se rechaza); false = aun no llego.
   bool fw_version(uint8_t out[3]) const;
 
   // T_offline vigente, en segundos.
@@ -103,7 +108,7 @@ class CollarLink {
   bool seen_recently(uint16_t seq) const;
   void remember(uint16_t seq);
   void clear_history();
-  void count_gap(uint16_t seq, bool reboot);
+  void count_gap(uint16_t seq);
 
   // Estado del collar
   Telemetry last_;

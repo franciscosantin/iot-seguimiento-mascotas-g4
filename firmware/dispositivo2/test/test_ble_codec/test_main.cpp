@@ -156,6 +156,14 @@ static void test_fix_mapping(void) {
   TEST_ASSERT_FALSE(ble_fix_from_lora(3, &f));
 }
 
+static void test_ack_result_mapping(void) {
+  TEST_ASSERT_EQUAL_UINT8(kBleResultOk, ble_result_from_lora_ack(kAckOk));
+  TEST_ASSERT_EQUAL_UINT8(kBleResultUnsupported, ble_result_from_lora_ack(kAckUnsupported));
+  TEST_ASSERT_EQUAL_UINT8(kBleResultUnsupported, ble_result_from_lora_ack(kAckInvalidParam));
+  TEST_ASSERT_EQUAL_UINT8(kBleResultUnsupported, ble_result_from_lora_ack(kAckFailed));
+  TEST_ASSERT_EQUAL_UINT8(kBleResultUnsupported, ble_result_from_lora_ack(0x7F));
+}
+
 static void test_battery_mapping(void) {
   TEST_ASSERT_EQUAL_UINT8(0, ble_battery_from_lora(0));
   TEST_ASSERT_EQUAL_UINT8(85, ble_battery_from_lora(85));
@@ -216,16 +224,28 @@ static void test_location_uses_gps_quality_tlv(void) {
 static void test_location_no_fix_zeroes_coordinates(void) {
   Telemetry t;
   memset(&t, 0, sizeof(t));
-  t.flags = 0x04;  // fix 0 (solo escucha continua)
-  t.lat_e6 = 5000000;  // aunque la trama traiga coordenadas, no se publican
-  t.lon_e6 = 5000000;
+  t.flags = 0x04;  // fix 0 (solo escucha continua), coordenadas en 0 como pide la especificacion
   BleLocation l;
   TEST_ASSERT_TRUE(ble_location_from_telemetry(t, 1731180000u, &l));
   TEST_ASSERT_EQUAL_UINT8(0, l.fix);
   TEST_ASSERT_EQUAL_INT32(0, l.lat_e7);
   TEST_ASSERT_EQUAL_INT32(0, l.lon_e7);
-  TEST_ASSERT_EQUAL_UINT32(0, l.ts);
+  TEST_ASSERT_EQUAL_UINT32(0, l.ts);  // sin fix tampoco se publica una hora
   TEST_ASSERT_EQUAL_UINT16(kBleHdopUnknown, l.hdop_x100);
+}
+
+// Sin fix pero con coordenadas: la trama se contradice. Ya no se "corrige"
+// silenciosamente; no produce ninguna posicion (ver telemetry_is_plausible).
+static void test_location_no_fix_with_coordinates_is_rejected(void) {
+  Telemetry t;
+  memset(&t, 0, sizeof(t));
+  t.flags = 0x04;
+  t.lat_e6 = 5000000;
+  t.lon_e6 = 5000000;
+  BleLocation l;
+  TEST_ASSERT_FALSE(ble_location_from_telemetry(t, 1731180000u, &l));
+  TEST_ASSERT_EQUAL_INT32(0, l.lat_e7);
+  TEST_ASSERT_EQUAL_INT32(0, l.lon_e7);
 }
 
 static void test_location_rejects_absurd_data(void) {
@@ -276,12 +296,14 @@ int main(void) {
   RUN_TEST(test_validate_unknown_opcode);
   RUN_TEST(test_decode_status_location_wrong_length);
   RUN_TEST(test_fix_mapping);
+  RUN_TEST(test_ack_result_mapping);
   RUN_TEST(test_battery_mapping);
   RUN_TEST(test_age_adds_elapsed_time);
   RUN_TEST(test_age_saturates_and_never_wraps);
   RUN_TEST(test_location_from_official_telemetry);
   RUN_TEST(test_location_uses_gps_quality_tlv);
   RUN_TEST(test_location_no_fix_zeroes_coordinates);
+  RUN_TEST(test_location_no_fix_with_coordinates_is_rejected);
   RUN_TEST(test_location_rejects_absurd_data);
   return UNITY_END();
 }

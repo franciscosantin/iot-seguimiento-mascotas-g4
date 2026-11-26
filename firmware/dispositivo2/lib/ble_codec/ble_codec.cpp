@@ -97,6 +97,10 @@ void ble_encode_ack(const BleAck& a, uint8_t out[kBleAckLen]) {
 // ---------------------------------------------------------------------------
 // Conversiones LoRa -> BLE
 // ---------------------------------------------------------------------------
+uint8_t ble_result_from_lora_ack(uint8_t lora_result) {
+  return (lora_result == kAckOk) ? kBleResultOk : kBleResultUnsupported;
+}
+
 bool ble_fix_from_lora(uint8_t lora_fix, uint8_t* ble_fix) {
   switch (lora_fix) {
     case 0: *ble_fix = kBleFixNone; return true;

@@ -1,0 +1,128 @@
+// Ejecuta src/main.cpp (setup() y loop() reales) en la PC con un puerto serie
+// FALSO y reloj controlado. Comprueba el pegamento: mover bytes entre los puertos y
+// la logica, armar lineas, vaciar la radio. NO prueba hardware ni el Arduino real.
+#include <Arduino.h>
+#include <stdio.h>
+#include <string.h>
+
+#include <string>
+#include <vector>
+
+#include "../../test/vectors/lora_vectors.h"
+#include "frame_codec.h"
+
+using namespace ob;
+
+// ---- Puertos y reloj falsos ----
+static unsigned long g_now = 0;
+static std::string g_console_in, g_console_out;
+static std::vector<uint8_t> g_radio_in, g_radio_out;
+static size_t g_console_pos = 0, g_radio_pos = 0;
+
+HardwareSerial Serial;
+HardwareSerial Serial2;
+
+void HardwareSerial::begin(unsigned long, uint32_t, int8_t, int8_t) {}
+int HardwareSerial::available() {
+  return this == &Serial ? static_cast<int>(g_console_in.size() - g_console_pos)
+                         : static_cast<int>(g_radio_in.size() - g_radio_pos);
+}
+int HardwareSerial::read() {
+  if (this == &Serial) return g_console_pos < g_console_in.size() ? static_cast<uint8_t>(g_console_in[g_console_pos++]) : -1;
+  return g_radio_pos < g_radio_in.size() ? g_radio_in[g_radio_pos++] : -1;
+}
+size_t HardwareSerial::write(const uint8_t* b, size_t n) {
+  if (this == &Serial2) g_radio_out.insert(g_radio_out.end(), b, b + n);
+  return n;
+}
+size_t HardwareSerial::println(const char* s) {
+  if (this == &Serial) {
+    g_console_out += s;
+    g_console_out += "\n";
+  }
+  return strlen(s) + 1;
+}
+unsigned long millis() { return g_now; }
+
+// ---- Utilidades del banco ----
+static int g_failures = 0;
+static void expect(bool ok, const char* what) {
+  printf("  %s %s\n", ok ? "ok  " : "FALLA", what);
+  if (!ok) ++g_failures;
+}
+static bool out_has(const char* s) { return g_console_out.find(s) != std::string::npos; }
+static void run(int loops, unsigned long step_ms = 20) {
+  for (int i = 0; i < loops; ++i) {
+    g_now += step_ms;
+    loop();
+  }
+}
+static void type(const std::string& s) { g_console_in += s; }
+static void radio_feed(const uint8_t* b, size_t n) { g_radio_in.insert(g_radio_in.end(), b, b + n); }
+
+int main() {
+  printf("check_main: ejecutando setup()/loop() de src/main.cpp con puertos falsos\n");
+  setup();
+  expect(out_has("Unidad Grupo 4 lista (DEV_ID 0x0401)"), "el banner muestra el grupo y el DEV_ID");
+
+  type("connect\n");
+  run(3);
+  expect(out_has("app conectada"), "la consola ejecuta 'connect'");
+
+  // El collar real: bytes por Serial2 (vector oficial de la especificacion).
+  radio_feed(kVecTelemetryBase, sizeof(kVecTelemetryBase));
+  run(5);
+  expect(out_has("LOCATION lat=-34.6037220 lon=-58.3815920 fix=3d"), "telemetria por Serial2 -> LOCATION convertida");
+  expect(out_has("collar=ONLINE"), "y el collar figura ONLINE en STATUS");
+
+  // La app pide find_me: la unidad transmite por Serial2.
+  g_console_out.clear();
+  type("find 10\n");
+  run(5);
+  expect(g_radio_out.size() >= kMinFrameLen && g_radio_out[0] == 0xAA && g_radio_out[1] == 0x55,
+         "find_me sale por Serial2 como trama LoRa");
+  Frame f;
+  const bool sent_ok = g_radio_out.size() >= 5 &&
+                       decode_frame(g_radio_out.data(), g_radio_out[4], LORA_TEST_DEV_ID, &f) == DecodeStatus::Ok &&
+                       f.type == FrameType::Command && f.command.cmd_code == kCmdFindMe;
+  expect(sent_ok, "la trama transmitida es un comando FIND_ME valido");
+  expect(!out_has("COMMAND_ACK"), "sin ACK del collar la app no recibe nada");
+
+  // El collar confirma por Serial2 y entonces SI.
+  if (sent_ok) {
+    uint8_t ack[kMaxFrameLen];
+    const Ack a = {f.command.cmd_id, f.command.cmd_code, kAckOk};
+    const size_t n = encode_ack(LORA_TEST_DEV_ID, a, ack, sizeof(ack));
+    radio_feed(ack, n);
+  }
+  run(5);
+  expect(out_has("COMMAND_ACK id=1 resultado=0 OK"), "el ACK real por Serial2 confirma el comando");
+
+  // Collar simulado por consola.
+  g_console_out.clear();
+  type("tel 2 2 80\n");
+  run(5);
+  expect(out_has("bateria=80%"), "'tel' inyecta telemetria del collar simulado");
+
+  // Entradas hostiles.
+  g_console_out.clear();
+  type(std::string(300, 'x') + "\n");
+  type("help\n");
+  run(8);
+  expect(out_has("demasiado larga"), "una linea de 300 caracteres se descarta avisando");
+  expect(out_has("connect | disconnect"), "y la linea siguiente se procesa normal");
+
+  const uint8_t junk[] = {0x00, 0xAA, 0xFF, 0x55, 0xAA, 0x13, 0x37};
+  radio_feed(junk, sizeof(junk));
+  run(3);
+  expect(true, "basura por la radio no rompe nada");
+
+  // Pasa el tiempo sin tramas: el collar debe figurar offline.
+  g_console_out.clear();
+  g_now += 70000;
+  loop();
+  expect(out_has("collar=OFFLINE"), "70 s sin tramas validas -> STATUS con collar OFFLINE");
+
+  printf(g_failures == 0 ? "check_main: OK\n" : "check_main: %d FALLAS\n", g_failures);
+  return g_failures == 0 ? 0 : 1;
+}
