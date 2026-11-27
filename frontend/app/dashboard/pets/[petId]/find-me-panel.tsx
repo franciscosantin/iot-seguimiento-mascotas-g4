@@ -40,8 +40,30 @@ export function FindMePanel({ petId, deviceId }: { petId: string; deviceId: stri
   const [command, setCommand] = useState<FindMeCommand | null>(null);
   const status = useCommandStatus(petId, command?.commandId);
 
-  if (capabilities.isLoading || !capabilities.data) {
-    return null;
+  if (capabilities.isLoading) {
+    return (
+      <p className="mt-6 text-sm text-zinc-600 dark:text-zinc-400">
+        Cargando funciones disponibles…
+      </p>
+    );
+  }
+
+  if (capabilities.error || !capabilities.data) {
+    return (
+      <section className="mt-6 rounded-2xl border border-black/[.08] bg-white p-6 dark:border-white/[.145] dark:bg-zinc-950">
+        <h2 className="text-lg font-semibold">Buscar mascota</h2>
+        <p role="alert" className={alertClassName}>
+          {errorMessage(capabilities.error)}
+        </p>
+        <button
+          type="button"
+          onClick={() => capabilities.refetch()}
+          className="mt-3 rounded-lg border border-black/[.12] px-3 py-1.5 text-sm font-medium transition-colors hover:bg-black/[.04] dark:border-white/[.2] dark:hover:bg-white/[.06]"
+        >
+          Reintentar
+        </button>
+      </section>
+    );
   }
 
   if (!capabilities.data.variants.includes("find-and-guide")) {

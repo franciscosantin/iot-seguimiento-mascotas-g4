@@ -1,11 +1,19 @@
 import type { CapabilitiesDto } from "@/lib/dto";
-import type { Capabilities } from "@/lib/entities";
+import { ApiError, type Capabilities } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toCapabilities } from "@/lib/mappers";
 import type { CapabilitiesRepository } from "./capabilities.repository";
 
 export class HttpCapabilitiesRepository implements CapabilitiesRepository {
   async get(): Promise<Capabilities> {
-    return toCapabilities(await apiFetch<CapabilitiesDto>("/capabilities"));
+    try {
+      return toCapabilities(await apiFetch<CapabilitiesDto>("/capabilities"));
+    } catch (error) {
+      // A backend without /capabilities means "base mode" by contract.
+      if (error instanceof ApiError && error.status === 404) {
+        return { apiVersion: "1", variants: [] };
+      }
+      throw error;
+    }
   }
 }
