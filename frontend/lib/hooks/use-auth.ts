@@ -20,10 +20,10 @@ export function useLogin() {
   return useMutation({
     mutationFn: (input: LoginInput) => authRepository.login(input),
     onSuccess: (session) => {
+      queryClient.removeQueries();
       if (session.user) {
         queryClient.setQueryData(ME_QUERY_KEY, session.user);
       }
-      queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
     },
   });
 }
@@ -34,10 +34,10 @@ export function useRegister() {
   return useMutation({
     mutationFn: (input: RegisterInput) => authRepository.register(input),
     onSuccess: (session) => {
+      queryClient.removeQueries();
       if (session.user) {
         queryClient.setQueryData(ME_QUERY_KEY, session.user);
       }
-      queryClient.invalidateQueries({ queryKey: ME_QUERY_KEY });
     },
   });
 }
@@ -48,7 +48,7 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => authRepository.logout(),
     onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ME_QUERY_KEY });
+      queryClient.removeQueries();
     },
   });
 }

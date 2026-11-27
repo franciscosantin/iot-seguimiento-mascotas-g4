@@ -1,5 +1,6 @@
-import type { FormikErrors } from "formik";
 import { z } from "zod";
+
+export { toFormikErrors } from "./formik";
 
 export const loginSchema = z.object({
   email: z.email("Ingresá un correo válido"),
@@ -15,16 +16,3 @@ export const registerSchema = z.object({
 
 export type LoginValues = z.infer<typeof loginSchema>;
 export type RegisterValues = z.infer<typeof registerSchema>;
-
-export function toFormikErrors<T extends Record<string, unknown>>(
-  error: z.ZodError,
-): FormikErrors<T> {
-  const errors: Record<string, string> = {};
-  for (const issue of error.issues) {
-    const field = issue.path[0];
-    if (typeof field === "string" && !(field in errors)) {
-      errors[field] = issue.message;
-    }
-  }
-  return errors as FormikErrors<T>;
-}
