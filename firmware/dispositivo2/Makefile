@@ -9,7 +9,7 @@
 CXX      ?= g++
 CXXFLAGS := -std=c++11 -Wall -Wextra -Werror -g -O1 \
             -fsanitize=address,undefined -fno-omit-frame-pointer
-INCLUDES := -Ilib/bytes -Ilib/crc16 -Ilib/frame_codec -Ilib/ble_codec -Ilib/collar_link -Ilib/command_bridge -Ilib/radio -Ilib/ble -Ilib/unit -Ilib/console -Ilib/ui -Ilib/supervisor -Itest/shim -Itest/support
+INCLUDES := -Ilib/bytes -Ilib/crc16 -Ilib/frame_codec -Ilib/ble_codec -Ilib/collar_link -Ilib/command_bridge -Ilib/radio -Ilib/ble -Ilib/unit -Ilib/console -Ilib/ui -Ilib/supervisor -Ilib/cloud -Itest/shim -Itest/support
 
 LIB_SRC  := lib/crc16/crc16.cpp \
             lib/frame_codec/frame_codec.cpp \
@@ -28,9 +28,12 @@ LIB_SRC  := lib/crc16/crc16.cpp \
             lib/ui/ui_model.cpp \
             lib/ui/ui.cpp \
             lib/supervisor/boot_record.cpp \
-            lib/supervisor/supervisor.cpp
+            lib/supervisor/supervisor.cpp \
+            lib/cloud/cloud_json.cpp \
+            lib/cloud/cloud_bridge.cpp \
+            lib/cloud/cloud_console.cpp
 
-SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec test_collar_link test_command_bridge test_sims test_unit test_console test_ui test_supervisor test_radio_lora test_ble_profile
+SUITES   := test_crc test_frame_codec test_frame_stream test_ble_codec test_collar_link test_command_bridge test_sims test_unit test_console test_ui test_supervisor test_radio_lora test_ble_profile test_cloud
 BINS     := $(addprefix build/,$(SUITES))
 
 .PHONY: test clean check-main

@@ -14,6 +14,7 @@
 #include <Arduino.h>
 #include <esp_system.h>  // esp_random()
 #include <stdio.h>
+#include <string.h>
 
 #include "config.h"
 #include "hw_system.h"
@@ -31,6 +32,11 @@
 #include "supervisor.h"
 #include "ui.h"
 #include "unit.h"
+#if CLOUD_SIM
+#include "cloud_bridge.h"
+#include "cloud_console.h"
+#include "cloud_http_esp32.h"
+#endif
 
 using namespace ob;
 
@@ -57,8 +63,19 @@ class SerialConsoleOut : public IConsoleOut {
 RadioSim g_radio;
 BleSim g_ble;
 SerialConsoleOut g_console_out;
+#if CLOUD_SIM
+// El token del puente (un JWT) es mas largo que una linea normal de la consola.
+char g_line_storage[ob::kCloudTokenMax + 16 + 1];
+LineReader g_reader(g_line_storage, sizeof(g_line_storage) - 1);
+#else
 LineReader g_reader;
+#endif
 DevHost* g_host = nullptr;
+
+#if CLOUD_SIM
+HttpEsp32 g_http;
+ob::CloudBridge* g_cloud = nullptr;
+#endif
 
 // Tope de trabajo por vuelta: un puerto que nunca deja de entregar no frena a la unidad.
 constexpr uint8_t kMaxSerialBytesPerLoop = 64;
@@ -76,6 +93,39 @@ void pump_radio_rx() {
   if (n > 0) g_radio.feed(chunk, n);
 }
 
+#if CLOUD_SIM
+// "cloud token X | off | status". true si la linea era del puente.
+bool handle_cloud_line(const char* line) {
+  static CloudCmd cmd;  // lleva el token: queda en RAM, nunca se imprime
+  switch (cloud_console_parse(line, &cmd)) {
+    case CloudCmdKind::NotCloud:
+      return false;
+    case CloudCmdKind::Token:
+      g_http.set_token(cmd.token);
+      g_cloud->enable(true);
+      memset(&cmd, 0, sizeof(cmd));  // no dejar el token duplicado en memoria
+      Serial.println("nube: token cargado (solo en RAM). Puente activo.");
+      break;
+    case CloudCmdKind::Off:
+      g_cloud->enable(false);
+      g_http.set_token("");
+      Serial.println("nube: puente apagado y token borrado.");
+      break;
+    case CloudCmdKind::Status: {
+      char b[160];
+      g_cloud->describe(b, sizeof(b));
+      Serial.println(b);
+      Serial.println(g_http.wifi_connected() ? "wifi: conectado" : "wifi: sin conexion");
+      break;
+    }
+    case CloudCmdKind::Invalid:
+      Serial.println(cmd.error);
+      break;
+  }
+  return true;
+}
+#endif
+
 // Serial (USB) -> consola de desarrollo.
 void pump_console() {
   for (uint8_t i = 0; i < kMaxSerialBytesPerLoop && Serial.available() > 0; ++i) {
@@ -83,6 +133,13 @@ void pump_console() {
     if (c < 0) break;
     const LineReader::Result r = g_reader.push(static_cast<char>(c));
     if (r == LineReader::Complete) {
+#if CLOUD_SIM
+      if (handle_cloud_line(g_reader.line())) continue;  // "cloud ..." no es de la consola normal
+      if (strlen(g_reader.line()) > kConsoleMaxLine) {   // el buffer es mas grande: el tope de siempre se aplica aca
+        Serial.println("error: linea demasiado larga (descartada)");
+        continue;
+      }
+#endif
       ConsoleCmd cmd;
       console_parse(g_reader.line(), &cmd);
       g_host->execute(cmd);
@@ -132,6 +189,11 @@ void setup() {
   static DevHost host(kDevId, &g_radio, &g_ble, &unit, &g_console_out, ALLOW_COLLAR_SIM != 0);
   host.set_supervisor(&sup);
   g_host = &host;
+#if CLOUD_SIM
+  g_http.begin();
+  static CloudBridge cloud(&g_http, &g_ble, &g_console_out, esp_random());
+  g_cloud = &cloud;
+#endif
 #endif
 
   char banner[80];
@@ -155,6 +217,10 @@ void loop() {
 #endif
   const uint32_t now = millis();
   g_unit->tick(now);               // TODA la logica: enlace, puente, offline, reintentos...
+#if CLOUD_SIM
+  g_cloud->set_unix_time(g_http.unix_time());
+  g_cloud->tick(now);              // hace de "app": sube lo que la unidad publica, baja comandos
+#endif
   g_ui->update(make_ui_input(*g_unit, g_ble.connected(), now));  // pantalla, LED y buzzer
   g_sup->tick(now, g_unit->stats());  // watchdog, salud de la radio y de la memoria
 #if !UNIT_REAL_HW

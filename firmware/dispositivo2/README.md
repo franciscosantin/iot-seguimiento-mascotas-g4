@@ -327,6 +327,48 @@ Uso de memoria (compilacion de PlatformIO, ESP32 de 320 KB de RAM y 1,3 MB de fl
 En ejecucion (Wokwi) la memoria libre minima observada fue de unos 319 KB; la unidad no usa memoria dinamica en sus
 estructuras, por lo que no crece con el tiempo (requisito de estabilidad y recursos acotados).
 
+## Puente simulado a Ovenbird Cloud (solo simulacion, Wokwi)
+
+Wokwi no simula Bluetooth, asi que la app Ovenbird Smart no puede hablar con la unidad simulada. Para
+recorrer el flujo completo (collar -> unidad -> nube -> backend -> frontend) la unidad puede hacer, **solo en
+simulacion**, el papel de la app: `lib/cloud` (logica pura, con tests) + `src/cloud_http_esp32.*` (WiFi/HTTPS).
+El firmware real **no** lleva esto: la unidad real nunca habla con la nube.
+
+```
+lo que la unidad publica por BLE  --> POST /v1/ingest                      (reportes, max 1/s)
+GET /v1/bridge/commands            --> COMMAND en BleSim --> unidad --> LoRa --> collar
+ACK REAL de la unidad              --> POST /v1/bridge/commands/{id}/ack   (nunca un ok optimista)
+```
+
+**Como usarlo (Wokwi web o `pio run -e esp32cloud`)**
+1. En `config.h` poner `#define CLOUD_SIM 1` (en PlatformIO ya lo hace el entorno `esp32cloud`).
+2. Con las credenciales del grupo, **desde tu PC** y con un UID de PRUEBA inventado: crear un codigo
+   (`POST /v1/pairing/codes`) y canjearlo (`POST /v1/app/pair` con `productId: "ob.lora.unit"`). La respuesta trae `bridgeToken`.
+3. En el monitor serie de Wokwi: `cloud token <bridgeToken>`. `cloud status` muestra el estado y `cloud off` apaga y borra el token.
+4. Cargar telemetria con la consola (`tel 1 2 85`) y ver el dispositivo en Ovenbird / el backend / el frontend. Los comandos
+   `find_me` y `report_interval_s` hechos desde la nube pasan por LoRa simulado y se confirman con el ACK del collar.
+
+**Decisiones segun requisitos no funcionales**
+| Requisito | Decision |
+|---|---|
+| Secretos | El token **no esta en el codigo ni en el proyecto de Wokwi (publico)**: se carga por la consola, vive en RAM y se borra con `cloud off`. La logica nunca lo ve (lo guarda `IHttp`), asi que no puede imprimirlo. Usar un dispositivo de prueba descartable (UID inventado) y revocarlo despues. |
+| Estabilidad / no bloquear | HTTP asincrono (`IHttp`): el trabajo lento corre en una tarea aparte; `loop()` sigue atendiendo radio y watchdog. Timeouts de 6 s. |
+| Memoria acotada | Sin cola de reportes: si la nube tarda se envia el ULTIMO estado. Buffers fijos, sin `malloc` en la logica. |
+| Recuperacion | Ante red o plataforma caida: espera creciente 2 s -> 60 s; vuelve sola. WiFi se reconecta solo. |
+| Estado seguro | Token rechazado (401/403) -> el puente se **apaga** en vez de insistir. |
+| Trazabilidad | `seq` = hora Unix (NTP), siempre creciente aunque se reinicie la placa (la plataforma descarta `seq` repetidos); `ts` en cada reporte. Sin hora tras 20 s: `seq` propio y sin `ts`. |
+| Integridad / entradas no confiables | Lo que llega de la nube se valida: el id del comando solo admite `[A-Za-z0-9-_.:]` (va dentro de una URL), el resto se rechaza; los valores los vuelve a validar la propia unidad. Un reporte rechazado (4xx) se descarta, no se reenvia en bucle. |
+| Limites de la plataforma | Maximo 1 reporte/s; 429 y 5xx se tratan como falla con espera. |
+| Seguridad del transporte | **Limitacion**: sin `CLOUD_CA_CERT` el cliente HTTPS NO valida el certificado del servidor (`setInsecure`). Aceptable solo en simulacion y con un token de prueba. Para validar, definir `CLOUD_CA_CERT` (PEM del certificado raiz) en `config_local.h`. |
+
+**Que NO esta validado**: el glue WiFi/HTTPS (`src/cloud_http_esp32.cpp`) esta escrito pero **no fue compilado ni corrido** (sin toolchain
+de ESP32 donde se escribio): compilar con `pio run -e esp32cloud` y probar en Wokwi. Tampoco se sabe si el WiFi simulado de Wokwi
+acepta TLS/NTP sin problemas. La logica (JSON, estado, reintentos, comandos) si esta cubierta por tests en la PC (`test_cloud`).
+
+**Supuestos sobre la API (la documentacion no declara los esquemas; ver "Preguntas para la catedra")**: respuesta de
+`GET /v1/bridge/commands` con `id` (o `commandId`) y `dps` (`find_me`, `report_interval_s`); `GET .../commands?wait=0` significa "no esperar";
+`location` con `fix:"none"` se envia con lat/lon 0.
+
 ## Preguntas para la catedra
 
 1. Un grupo que manda bits reservados o REINICIO sin `FW_VERSION`: la unidad **rechaza** la trama. Se acepta o se tolera? (cambio: 2 lineas en `telemetry_is_plausible`).
@@ -334,9 +376,11 @@ estructuras, por lo que no crece con el tiempo (requisito de estabilidad y recur
 3. `ts` de LOCATION: la unidad no tiene fecha; hoy envia 0.
 4. Frecuencia de refresco de STATUS (hoy 10 s) y tiempos de reintento/timeout de comandos.
 5. Nombre BLE: hex en mayuscula o minuscula.
+6. (Puente simulado) Forma exacta de la respuesta de `GET /v1/bridge/commands` y significado de `wait`; si `find_me` es segundos o booleano.
+7. (Puente simulado) `location` con `fix:"none"`: se debe mandar lat/lon 0 o no mandar `location`? Y como debe elegir `seq` un dispositivo que se reinicia.
 
 ## Wokwi web (paquete plano)
 
 `python tools/make_wokwi_package.py` genera `wokwi_package/` con todo en una sola carpeta (`sketch.ino`,
-`.h`/`.cpp`, `diagram.json`, `libraries.txt`) para pegar en un proyecto ESP32 de wokwi.com.
-https://wokwi.com/projects/481775703239441409
+`.h`/`.cpp`, `diagram.json`, `libraries.txt`) para pegar en un proyecto ESP32 de wokwi.com. No se pudo
+probar en Wokwi desde donde se escribio: es posible que haga falta algun ajuste en el primer intento.

@@ -242,7 +242,7 @@ LineReader::Result LineReader::push(char c) {
     return Complete;
   }
   if (overflow_) return Pending;  // ya se paso: se descarta hasta el fin de linea
-  if (n_ >= kConsoleMaxLine) {
+  if (n_ >= cap_) {
     overflow_ = true;
     return Pending;
   }

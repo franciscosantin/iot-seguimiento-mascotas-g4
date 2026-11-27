@@ -27,6 +27,8 @@ class BleSim : public IBle {
   bool write_command(const uint8_t* data, size_t len);
   // Retira el COMMAND_ACK notificado mas antiguo (FIFO). false si no hay.
   bool take_ack(uint8_t out[kBleAckLen]);
+  // Mira el COMMAND_ACK mas antiguo SIN retirarlo (para que dos "apps" no se lo roben).
+  bool peek_ack(uint8_t out[kBleAckLen]) const;
   uint8_t acks_pending() const { return ack_count_; }
 
   // Valor actual de las caracteristicas (lo que un READ devolveria).

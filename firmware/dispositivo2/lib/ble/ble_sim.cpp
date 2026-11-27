@@ -40,6 +40,12 @@ bool BleSim::take_ack(uint8_t out[kBleAckLen]) {
   return true;
 }
 
+bool BleSim::peek_ack(uint8_t out[kBleAckLen]) const {
+  if (ack_count_ == 0 || out == nullptr) return false;
+  memcpy(out, acks_[ack_head_], kBleAckLen);
+  return true;
+}
+
 void BleSim::publish_location(const uint8_t data[kBleLocationLen]) {
   memcpy(location_, data, kBleLocationLen);
   has_location_ = true;
