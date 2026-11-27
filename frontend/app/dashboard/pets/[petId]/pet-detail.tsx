@@ -7,6 +7,7 @@ import { useDeletePet, usePet, useUpdatePet } from "@/lib/hooks/use-pets";
 import { formatDate } from "@/lib/pet-labels";
 import { toPetValues } from "@/lib/validation/pet";
 import { PetForm } from "../pet-form";
+import { FindMePanel } from "./find-me-panel";
 
 export function PetDetail({ petId }: { petId: string }) {
   const router = useRouter();
@@ -84,6 +85,8 @@ export function PetDetail({ petId }: { petId: string }) {
           {errorMessage(remove.error)}
         </p>
       ) : null}
+
+      <FindMePanel key={current.id} petId={current.id} deviceId={current.deviceId} />
 
       <div className="mt-6 rounded-2xl border border-black/[.08] bg-white p-6 dark:border-white/[.145] dark:bg-zinc-950">
         <PetForm

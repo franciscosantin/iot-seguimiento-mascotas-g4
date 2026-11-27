@@ -1,0 +1,22 @@
+import type { CommandStatusDto, FindMeCommandDto } from "@/lib/dto";
+import type { CommandStatus, FindMeCommand } from "@/lib/entities";
+import { apiFetch } from "@/lib/http-client";
+import { toCommandStatus, toFindMeCommand } from "@/lib/mappers";
+import type { FindMeRepository } from "./find-me.repository";
+
+export class HttpFindMeRepository implements FindMeRepository {
+  async send(petId: string, durationS: number): Promise<FindMeCommand> {
+    const dto = await apiFetch<FindMeCommandDto>(
+      `/pets/${encodeURIComponent(petId)}/find-me`,
+      { method: "POST", body: { durationS } },
+    );
+    return toFindMeCommand(dto);
+  }
+
+  async status(petId: string, commandId: string): Promise<CommandStatus> {
+    const dto = await apiFetch<CommandStatusDto>(
+      `/pets/${encodeURIComponent(petId)}/commands/${encodeURIComponent(commandId)}`,
+    );
+    return toCommandStatus(dto);
+  }
+}

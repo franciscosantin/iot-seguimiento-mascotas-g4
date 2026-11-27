@@ -1,0 +1,133 @@
+"use client";
+
+import { Field, Form, Formik } from "formik";
+import { useState } from "react";
+import { errorMessage } from "@/lib/error-message";
+import { findMeErrorMessage } from "@/lib/find-me-error";
+import type { CommandStatus, FindMeCommand } from "@/lib/entities";
+import { useCapabilities, useCommandStatus, useFindMe } from "@/lib/hooks/use-find-me";
+import {
+  findMeSchema,
+  initialFindMeValues,
+  type FindMeValues,
+} from "@/lib/validation/find-me";
+import { toFormikErrors } from "@/lib/validation/formik";
+
+const inputClassName =
+  "mt-1 w-full rounded-lg border border-black/[.12] bg-white px-3 py-2 text-sm outline-none focus:border-black dark:border-white/[.2] dark:bg-black dark:focus:border-white";
+const alertClassName =
+  "mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300";
+const durations = [0, 5, 10, 15, 30, 60];
+
+function statusMessage(status: CommandStatus["status"] | undefined, detail: string | null): string {
+  switch (status) {
+    case "pending":
+      return "Comando enviado. Esperando confirmación del collar…";
+    case "acked":
+      return "El collar confirmó el comando.";
+    case "failed":
+      return `El comando falló${detail ? `: ${detail}` : "."}`;
+    case "expired":
+      return "El comando expiró antes de ser confirmado.";
+    default:
+      return "";
+  }
+}
+
+export function FindMePanel({ petId, deviceId }: { petId: string; deviceId: string | null }) {
+  const capabilities = useCapabilities();
+  const findMe = useFindMe(petId);
+  const [command, setCommand] = useState<FindMeCommand | null>(null);
+  const status = useCommandStatus(petId, command?.commandId);
+
+  if (capabilities.isLoading || !capabilities.data) {
+    return null;
+  }
+
+  if (!capabilities.data.variants.includes("find-and-guide")) {
+    return null;
+  }
+
+  return (
+    <section className="mt-6 rounded-2xl border border-black/[.08] bg-white p-6 dark:border-white/[.145] dark:bg-zinc-950">
+      <h2 className="text-lg font-semibold">Buscar mascota</h2>
+
+      {deviceId ? (
+        <>
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+            Activá la sirena del collar para ayudar a encontrarla.
+          </p>
+
+          <Formik<FindMeValues>
+            initialValues={initialFindMeValues}
+            validate={(values) => {
+              const result = findMeSchema.safeParse(values);
+              return result.success ? {} : toFormikErrors<FindMeValues>(result.error);
+            }}
+            onSubmit={async (values) => {
+              try {
+                const created = await findMe.mutateAsync(Number(values.durationS));
+                setCommand(created);
+              } catch {
+                // The mutation error is rendered below.
+              }
+            }}
+          >
+            {({ errors, touched, isSubmitting }) => (
+              <Form className="mt-4" noValidate>
+                <label htmlFor="durationS" className="text-sm font-medium">
+                  Duración
+                </label>
+                <Field as="select" id="durationS" name="durationS" className={inputClassName}>
+                  {durations.map((seconds) => (
+                    <option key={seconds} value={seconds}>
+                      {seconds === 0 ? "Detener" : `${seconds} s`}
+                    </option>
+                  ))}
+                </Field>
+                {errors.durationS && touched.durationS ? (
+                  <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+                    {errors.durationS}
+                  </p>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="mt-4 w-full rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+                >
+                  {isSubmitting ? "Enviando…" : "Enviar comando"}
+                </button>
+              </Form>
+            )}
+          </Formik>
+
+          {findMe.error ? (
+            <p role="alert" className={alertClassName}>
+              {findMeErrorMessage(findMe.error)}
+            </p>
+          ) : null}
+
+          {status.error ? (
+            <p role="alert" className={alertClassName}>
+              {errorMessage(status.error)}
+            </p>
+          ) : null}
+
+          {command ? (
+            <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+              {statusMessage(
+                status.data?.status ?? command.status,
+                status.data?.detail ?? null,
+              )}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
+          Esta mascota no tiene un collar vinculado, así que no se puede usar esta función.
+        </p>
+      )}
+    </section>
+  );
+}
