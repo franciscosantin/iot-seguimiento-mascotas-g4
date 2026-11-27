@@ -27,4 +27,6 @@ export class FakeAuthRepository implements AuthRepository {
   async me(): Promise<User> {
     return user;
   }
+
+  async logout(): Promise<void> {}
 }

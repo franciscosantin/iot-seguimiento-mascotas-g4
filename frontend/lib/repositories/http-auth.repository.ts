@@ -25,4 +25,8 @@ export class HttpAuthRepository implements AuthRepository {
     const dto = await apiFetch<UserDto>("/auth/me");
     return toUser(dto);
   }
+
+  async logout(): Promise<void> {
+    await apiFetch<void>("/auth/logout", { method: "POST" });
+  }
 }

@@ -17,4 +17,5 @@ export interface AuthRepository {
   register(input: RegisterInput): Promise<AuthSession>;
   login(input: LoginInput): Promise<AuthSession>;
   me(): Promise<User>;
+  logout(): Promise<void>;
 }
