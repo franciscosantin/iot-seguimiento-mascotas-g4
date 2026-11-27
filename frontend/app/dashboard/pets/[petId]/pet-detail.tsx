@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/pet-labels";
 import { toPetValues } from "@/lib/validation/pet";
 import { PetForm } from "../pet-form";
 import { FindMePanel } from "./find-me-panel";
+import { PairingPanel } from "./pairing-panel";
 
 export function PetDetail({ petId }: { petId: string }) {
   const router = useRouter();
@@ -85,6 +86,8 @@ export function PetDetail({ petId }: { petId: string }) {
           {errorMessage(remove.error)}
         </p>
       ) : null}
+
+      <PairingPanel key={current.id} petId={current.id} deviceId={current.deviceId} />
 
       <FindMePanel key={current.id} petId={current.id} deviceId={current.deviceId} />
 

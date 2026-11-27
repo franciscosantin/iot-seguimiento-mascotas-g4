@@ -68,6 +68,11 @@ export interface EmbedTokenDto {
   expiresAt: string;
 }
 
+export interface PairingCodeDto {
+  code: string;
+  expiresAt: string;
+}
+
 export interface FindMeCommandDto {
   commandId: string;
   petId: string;

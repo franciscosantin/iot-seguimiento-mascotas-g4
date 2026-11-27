@@ -47,6 +47,11 @@ export interface EmbedToken {
   expiresAt: Date;
 }
 
+export interface PairingCode {
+  code: string;
+  expiresAt: Date;
+}
+
 export interface DeviceStatus {
   deviceId: string;
   online: boolean;

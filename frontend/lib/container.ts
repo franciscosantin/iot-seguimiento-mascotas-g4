@@ -13,6 +13,9 @@ import { FakeFindMeRepository } from "./repositories/fake-find-me.repository";
 import type { EmbedTokenRepository } from "@/lib/repositories/embed-token.repository";
 import { HttpEmbedTokenRepository } from "@/lib/repositories/http-embed-token.repository";
 import { FakeEmbedTokenRepository } from "./repositories/fake-embed-token.repository";
+import type { DeviceRepository } from "@/lib/repositories/device.repository";
+import { HttpDeviceRepository } from "@/lib/repositories/http-device.repository";
+import { FakeDeviceRepository } from "./repositories/fake-device.repository";
 
 /** Composition root: the presentation layer receives ports, not concrete adapters. */
 const useFakes = process.env.NEXT_PUBLIC_DATA_MODE === "fake";
@@ -32,3 +35,6 @@ export const findMeRepository: FindMeRepository = useFakes
 export const embedTokenRepository: EmbedTokenRepository = useFakes
   ? new FakeEmbedTokenRepository()
   : new HttpEmbedTokenRepository();
+export const deviceRepository: DeviceRepository = useFakes
+  ? new FakeDeviceRepository()
+  : new HttpDeviceRepository();

@@ -7,6 +7,7 @@ import type {
   DeviceDto,
   EmbedTokenDto,
   FindMeCommandDto,
+  PairingCodeDto,
   PetDto,
   ProblemDto,
   SessionDto,
@@ -20,6 +21,7 @@ import {
   type Device,
   type EmbedToken,
   type FindMeCommand,
+  type PairingCode,
   type Pet,
   type User,
 } from "./entities";
@@ -84,6 +86,10 @@ export function toCapabilities(dto: CapabilitiesDto): Capabilities {
 
 export function toEmbedToken(dto: EmbedTokenDto): EmbedToken {
   return { token: dto.token, expiresAt: toDate(dto.expiresAt) };
+}
+
+export function toPairingCode(dto: PairingCodeDto): PairingCode {
+  return { code: dto.code, expiresAt: toDate(dto.expiresAt) };
 }
 
 export function toFindMeCommand(dto: FindMeCommandDto): FindMeCommand {

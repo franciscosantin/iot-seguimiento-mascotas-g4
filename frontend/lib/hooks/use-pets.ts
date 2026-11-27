@@ -7,8 +7,8 @@ import type {
   UpdatePetInput,
 } from "@/lib/repositories/pet.repository";
 
-const PETS_LIST_KEY = ["pets", "list"] as const;
-const petKey = (petId: string) => ["pets", "detail", petId] as const;
+export const PETS_LIST_KEY = ["pets", "list"] as const;
+export const petKey = (petId: string) => ["pets", "detail", petId] as const;
 
 export function usePets() {
   return useQuery({

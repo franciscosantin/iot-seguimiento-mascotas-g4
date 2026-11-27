@@ -16,6 +16,13 @@ const statuses: Record<string, DeviceStatus> = {
     lastSeenAt: new Date("2026-11-27T12:00:00.000Z"),
     location: { lat: -38.0055, lon: -57.5426 },
   },
+  "fake-device-2": {
+    deviceId: "fake-device-2",
+    online: false,
+    batteryPct: 42,
+    lastSeenAt: new Date("2026-11-27T11:00:00.000Z"),
+    location: null,
+  },
 };
 
 function statusFor(deviceId: string): DeviceStatus {

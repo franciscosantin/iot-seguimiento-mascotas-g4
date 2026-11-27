@@ -1,4 +1,5 @@
 import { ApiError, type Paginated, type Pet } from "@/lib/entities";
+import { fakeDevices, fakePets, fakeState } from "./fake-store";
 import type {
   CreatePetInput,
   ListPetsParams,
@@ -6,35 +7,8 @@ import type {
   UpdatePetInput,
 } from "./pet.repository";
 
-let nextId = 3;
-const createdAt = new Date("2026-01-01T00:00:00.000Z");
-const pets: Pet[] = [
-  {
-    id: "fake-pet-1",
-    name: "Luna",
-    species: "dog",
-    breed: "Mestiza",
-    birthDate: new Date("2022-03-10T00:00:00.000Z"),
-    photoUrl: null,
-    deviceId: "fake-device-1",
-    createdAt,
-    updatedAt: createdAt,
-  },
-  {
-    id: "fake-pet-2",
-    name: "Simón",
-    species: "cat",
-    breed: null,
-    birthDate: null,
-    photoUrl: null,
-    deviceId: null,
-    createdAt,
-    updatedAt: createdAt,
-  },
-];
-
 function findOrThrow(petId: string): Pet {
-  const pet = pets.find((candidate) => candidate.id === petId);
+  const pet = fakePets.find((candidate) => candidate.id === petId);
   if (!pet) {
     throw new ApiError({
       status: 404,
@@ -51,8 +25,8 @@ export class FakePetRepository implements PetRepository {
   async list({ page = 1, limit = 20 }: ListPetsParams = {}): Promise<Paginated<Pet>> {
     const start = (page - 1) * limit;
     return {
-      data: pets.slice(start, start + limit),
-      meta: { page, limit, total: pets.length },
+      data: fakePets.slice(start, start + limit),
+      meta: { page, limit, total: fakePets.length },
     };
   }
 
@@ -63,7 +37,7 @@ export class FakePetRepository implements PetRepository {
   async create(input: CreatePetInput): Promise<Pet> {
     const now = new Date();
     const pet: Pet = {
-      id: `fake-pet-${nextId++}`,
+      id: `fake-pet-${fakeState.nextPetId++}`,
       name: input.name,
       species: input.species,
       breed: input.breed ?? null,
@@ -73,7 +47,7 @@ export class FakePetRepository implements PetRepository {
       createdAt: now,
       updatedAt: now,
     };
-    pets.push(pet);
+    fakePets.push(pet);
     return pet;
   }
 
@@ -93,16 +67,18 @@ export class FakePetRepository implements PetRepository {
       photoUrl: input.photoUrl === undefined ? pet.photoUrl : input.photoUrl,
       updatedAt: new Date(),
     };
-    const index = pets.findIndex((candidate) => candidate.id === petId);
-    pets[index] = updated;
+    const index = fakePets.findIndex((candidate) => candidate.id === petId);
+    fakePets[index] = updated;
     return updated;
   }
 
   async remove(petId: string): Promise<void> {
-    const index = pets.findIndex((candidate) => candidate.id === petId);
-    if (index === -1) {
-      findOrThrow(petId);
+    const pet = findOrThrow(petId);
+    const device = fakeDevices.find((candidate) => candidate.deviceId === pet.deviceId);
+    if (device?.petId === petId) {
+      device.petId = null;
+      device.online = false;
     }
-    pets.splice(index, 1);
+    fakePets.splice(fakePets.indexOf(pet), 1);
   }
 }
