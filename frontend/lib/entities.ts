@@ -47,6 +47,14 @@ export interface EmbedToken {
   expiresAt: Date;
 }
 
+export interface DeviceStatus {
+  deviceId: string;
+  online: boolean;
+  batteryPct: number | null;
+  lastSeenAt: Date | null;
+  location: { lat: number; lon: number } | null;
+}
+
 export interface FindMeCommand {
   commandId: string;
   petId: string;

@@ -1,55 +1,14 @@
 "use client";
 
-import {
-  BatteryIndicator,
-  DeviceMap,
-  OnlineBadge,
-  OvenbirdProvider,
-  useDeviceStatus,
-} from "@ovenbird/react";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 import { embedTokenRepository } from "@/lib/container";
 import { errorMessage } from "@/lib/error-message";
 import type { Pet } from "@/lib/entities";
 import { usePets } from "@/lib/hooks/use-pets";
-import { formatDate } from "@/lib/pet-labels";
+import { petMapAdapters } from "@/lib/map-adapter";
 
-const ovenbirdUrl = process.env.NEXT_PUBLIC_OVENBIRD_URL ?? "";
-
-function DeviceStatus({ pet }: { pet: Pet }) {
-  const status = useDeviceStatus(pet.deviceId as string);
-
-  if (status.loading && !status.status) {
-    return <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">Consultando el collar…</p>;
-  }
-
-  if (status.error) {
-    return (
-      <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
-        {status.error.message}
-      </p>
-    );
-  }
-
-  const battery = status.status?.dps.battery_pct?.value;
-  const lastSeenAt = status.status?.lastSeenAt
-    ? new Date(status.status.lastSeenAt)
-    : null;
-
-  return (
-    <div className="mt-3 grid gap-2">
-      <OnlineBadge
-        online={status.online}
-        lastSeenAt={status.status?.lastSeenAt ?? null}
-      />
-      <BatteryIndicator pct={typeof battery === "number" ? battery : null} />
-      <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        Último reporte: {formatDate(lastSeenAt)}
-      </p>
-    </div>
-  );
-}
+const { TelemetryProvider, PetMap, DeviceStatusCard } = petMapAdapters;
 
 function MapContent({
   pets,
@@ -61,16 +20,14 @@ function MapContent({
   onSelect: (petId: string) => void;
 }) {
   const selected = pets.find((pet) => pet.id === selectedId) ?? pets[0];
-  const petByDevice = new Map(pets.map((pet) => [pet.deviceId as string, pet.id]));
 
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <DeviceMap
+      <PetMap
         deviceIds={pets.map((pet) => pet.deviceId as string)}
-        followDeviceId={selected.deviceId as string}
-        height={420}
-        onMarkerClick={(deviceId) => {
-          const petId = petByDevice.get(deviceId);
+        selectedDeviceId={selected.deviceId as string}
+        onSelect={(deviceId) => {
+          const petId = pets.find((pet) => pet.deviceId === deviceId)?.id;
           if (petId) onSelect(petId);
         }}
       />
@@ -94,7 +51,7 @@ function MapContent({
             </li>
           ))}
         </ul>
-        <DeviceStatus pet={selected} />
+        <DeviceStatusCard deviceId={selected.deviceId as string} />
       </aside>
     </div>
   );
@@ -145,9 +102,9 @@ export function MapPanel() {
           </Link>
         </div>
       ) : (
-        <OvenbirdProvider baseUrl={ovenbirdUrl} getToken={getToken}>
+        <TelemetryProvider getToken={getToken}>
           <MapContent pets={linked} selectedId={selectedId} onSelect={setSelectedId} />
-        </OvenbirdProvider>
+        </TelemetryProvider>
       )}
     </main>
   );
