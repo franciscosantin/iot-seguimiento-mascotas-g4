@@ -1,4 +1,4 @@
-import type { AuthToken, User } from "@/lib/entities";
+import type { AuthSession, User } from "@/lib/entities";
 import type { AuthRepository } from "./auth.repository";
 
 const user: User = {
@@ -8,8 +8,7 @@ const user: User = {
   phone: null,
 };
 
-const token: AuthToken = {
-  accessToken: "fake-access-token",
+const session: AuthSession = {
   tokenType: "Bearer",
   expiresIn: 3600,
   user,
@@ -17,12 +16,12 @@ const token: AuthToken = {
 
 /** In-memory adapter for tests. No network, deterministic data. */
 export class FakeAuthRepository implements AuthRepository {
-  async register(): Promise<AuthToken> {
-    return token;
+  async register(): Promise<AuthSession> {
+    return session;
   }
 
-  async login(): Promise<AuthToken> {
-    return token;
+  async login(): Promise<AuthSession> {
+    return session;
   }
 
   async me(): Promise<User> {

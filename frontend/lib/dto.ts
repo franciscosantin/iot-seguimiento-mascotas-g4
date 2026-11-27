@@ -23,6 +23,13 @@ export interface AuthTokenDto {
   user?: UserDto;
 }
 
+/** Browser-safe auth response. The JWT stays in an httpOnly cookie. */
+export interface SessionDto {
+  tokenType: TokenType;
+  expiresIn: number;
+  user?: UserDto;
+}
+
 export interface UserDto {
   id: string;
   email: string;

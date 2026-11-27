@@ -3,11 +3,9 @@
 export type TokenType = "Bearer";
 export type Species = "dog" | "cat" | "other";
 
-export interface AuthToken {
-  accessToken: string;
+export interface AuthSession {
   tokenType: TokenType;
   expiresIn: number;
-  refreshToken?: string;
   user?: User;
 }
 

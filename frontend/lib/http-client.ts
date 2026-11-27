@@ -1,5 +1,4 @@
 import { toApiError } from "./mappers";
-import { getAccessToken } from "./token-storage";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -9,18 +8,13 @@ interface ApiRequest {
   headers?: Record<string, string>;
 }
 
-/** Performs a request to /api/v1 and returns the raw DTO. Only repositories call this. */
-export async function apiFetch<TDto>(path: string, request: ApiRequest = {}): Promise<TDto> {
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL;
-  if (!baseUrl) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured");
-  }
+const API_BASE_PATH = "/api/v1";
 
-  const url = `${baseUrl.replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
-  const token = getAccessToken();
+/** Browser-side client. Talks only to our same-origin BFF; the JWT stays in a cookie. */
+export async function apiFetch<TDto>(path: string, request: ApiRequest = {}): Promise<TDto> {
+  const url = `${API_BASE_PATH}${path.startsWith("/") ? path : `/${path}`}`;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...request.headers,
   };
 

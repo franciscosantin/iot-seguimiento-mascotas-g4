@@ -8,11 +8,12 @@ import type {
   FindMeCommandDto,
   PetDto,
   ProblemDto,
+  SessionDto,
   UserDto,
 } from "./dto";
 import {
   ApiError,
-  type AuthToken,
+  type AuthSession,
   type Capabilities,
   type CommandStatus,
   type Device,
@@ -29,22 +30,24 @@ function toDateOrNull(value: string | null | undefined): Date | null {
   return value == null ? null : new Date(value);
 }
 
+export function toSessionDto(dto: AuthTokenDto): SessionDto {
+  return { tokenType: dto.tokenType, expiresIn: dto.expiresIn, user: dto.user };
+}
+
+export function toAuthSession(dto: SessionDto): AuthSession {
+  return {
+    tokenType: dto.tokenType,
+    expiresIn: dto.expiresIn,
+    user: dto.user ? toUser(dto.user) : undefined,
+  };
+}
+
 export function toUser(dto: UserDto): User {
   return {
     id: dto.id,
     email: dto.email,
     name: dto.name,
     phone: dto.phone ?? null,
-  };
-}
-
-export function toAuthToken(dto: AuthTokenDto): AuthToken {
-  return {
-    accessToken: dto.accessToken,
-    tokenType: dto.tokenType,
-    expiresIn: dto.expiresIn,
-    refreshToken: dto.refreshToken,
-    user: dto.user ? toUser(dto.user) : undefined,
   };
 }
 

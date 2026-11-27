@@ -1,24 +1,24 @@
-import type { AuthTokenDto, UserDto } from "@/lib/dto";
-import type { AuthToken, User } from "@/lib/entities";
+import type { SessionDto, UserDto } from "@/lib/dto";
+import type { AuthSession, User } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
-import { toAuthToken, toUser } from "@/lib/mappers";
+import { toAuthSession, toUser } from "@/lib/mappers";
 import type { AuthRepository, LoginInput, RegisterInput } from "./auth.repository";
 
 export class HttpAuthRepository implements AuthRepository {
-  async register(input: RegisterInput): Promise<AuthToken> {
-    const dto = await apiFetch<AuthTokenDto>("/auth/register", {
+  async register(input: RegisterInput): Promise<AuthSession> {
+    const dto = await apiFetch<SessionDto>("/auth/register", {
       method: "POST",
       body: input,
     });
-    return toAuthToken(dto);
+    return toAuthSession(dto);
   }
 
-  async login(input: LoginInput): Promise<AuthToken> {
-    const dto = await apiFetch<AuthTokenDto>("/auth/login", {
+  async login(input: LoginInput): Promise<AuthSession> {
+    const dto = await apiFetch<SessionDto>("/auth/login", {
       method: "POST",
       body: input,
     });
-    return toAuthToken(dto);
+    return toAuthSession(dto);
   }
 
   async me(): Promise<User> {

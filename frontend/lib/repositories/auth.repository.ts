@@ -1,4 +1,4 @@
-import type { AuthToken, User } from "@/lib/entities";
+import type { AuthSession, User } from "@/lib/entities";
 
 export interface RegisterInput {
   email: string;
@@ -14,7 +14,7 @@ export interface LoginInput {
 
 /** Port for authentication. UI code depends on this, not on fetch or the backend. */
 export interface AuthRepository {
-  register(input: RegisterInput): Promise<AuthToken>;
-  login(input: LoginInput): Promise<AuthToken>;
+  register(input: RegisterInput): Promise<AuthSession>;
+  login(input: LoginInput): Promise<AuthSession>;
   me(): Promise<User>;
 }
