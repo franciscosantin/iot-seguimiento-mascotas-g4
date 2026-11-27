@@ -63,6 +63,11 @@ export interface CapabilitiesDto {
   variants: string[];
 }
 
+export interface EmbedTokenDto {
+  token: string;
+  expiresAt: string;
+}
+
 export interface FindMeCommandDto {
   commandId: string;
   petId: string;

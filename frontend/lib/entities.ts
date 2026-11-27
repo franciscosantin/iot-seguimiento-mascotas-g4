@@ -42,6 +42,11 @@ export interface Capabilities {
   variants: readonly string[];
 }
 
+export interface EmbedToken {
+  token: string;
+  expiresAt: Date;
+}
+
 export interface FindMeCommand {
   commandId: string;
   petId: string;

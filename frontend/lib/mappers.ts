@@ -5,6 +5,7 @@ import type {
   CapabilitiesDto,
   CommandStatusDto,
   DeviceDto,
+  EmbedTokenDto,
   FindMeCommandDto,
   PetDto,
   ProblemDto,
@@ -17,6 +18,7 @@ import {
   type Capabilities,
   type CommandStatus,
   type Device,
+  type EmbedToken,
   type FindMeCommand,
   type Pet,
   type User,
@@ -78,6 +80,10 @@ export function toDevice(dto: DeviceDto): Device {
 
 export function toCapabilities(dto: CapabilitiesDto): Capabilities {
   return { apiVersion: dto.apiVersion, variants: [...dto.variants] };
+}
+
+export function toEmbedToken(dto: EmbedTokenDto): EmbedToken {
+  return { token: dto.token, expiresAt: toDate(dto.expiresAt) };
 }
 
 export function toFindMeCommand(dto: FindMeCommandDto): FindMeCommand {

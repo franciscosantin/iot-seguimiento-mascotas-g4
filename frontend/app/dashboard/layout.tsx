@@ -42,6 +42,12 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
             <nav className="flex items-center gap-4 text-sm">
               <Link
+                href="/dashboard/mapa"
+                className="text-zinc-600 hover:text-foreground dark:text-zinc-400 dark:hover:text-foreground"
+              >
+                Mapa
+              </Link>
+              <Link
                 href="/dashboard/pets"
                 className="text-zinc-600 hover:text-foreground dark:text-zinc-400 dark:hover:text-foreground"
               >
