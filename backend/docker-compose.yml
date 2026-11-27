@@ -1,0 +1,38 @@
+# PostgreSQL local. Usuario y clave son valores de desarrollo, no secretos.
+#   db      → desarrollo (puerto 5432, datos persistentes)
+#   db-test → tests e2e (puerto 5433, datos en memoria)
+services:
+  db:
+    image: postgres:17-alpine
+    ports:
+      - '5432:5432'
+    environment:
+      POSTGRES_USER: pets
+      POSTGRES_PASSWORD: pets
+      POSTGRES_DB: pets
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pets -d pets']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  db-test:
+    image: postgres:17-alpine
+    ports:
+      - '5433:5432'
+    environment:
+      POSTGRES_USER: pets
+      POSTGRES_PASSWORD: pets
+      POSTGRES_DB: pets_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U pets -d pets_test']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:

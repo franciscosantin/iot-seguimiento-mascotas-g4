@@ -15,15 +15,65 @@ División de tareas para implementar la **Interfaz 2** ([`ESPECIFICACION_INTEROP
 
 ---
 
+## Avisos de Dev A (rama `devA-backend`)
+
+**Fase 1 lista — base del servidor**
+- Se quitó `@nestjs/observe` y el "Hello World".
+- Errores: `throw new AppProblemException(status, 'CODIGO', 'detalle')` → `src/common/errors/app-problem.exception.ts`.
+- Paginación: `PaginationQueryDto` y `paginated(data, query, total)` → `src/common/pagination/`.
+- Variables: copiar `.env.example` a `.env`. Las `OVENBIRD_*` y `FIND_ME_TTL_S` todavía no se validan: agregalas en `src/common/config/env.validation.ts`.
+- Tests e2e: usar `createTestApp()` de `test/helpers/create-test-app.ts` (misma configuración que `main.ts`).
+
+**Fase 2 lista — base de datos**
+- ORM: **Prisma 7.10.1**. Instalar siempre con versión (`prisma@7`): `latest` hoy trae la 8 en prueba.
+- Levantar: `docker compose up -d` y `npm run db:deploy`. Para cambiar el esquema: `npm run db:migrate`.
+- Tus tablas ya están creadas: modelos `PairingCode` y `FindMeCommand` en `prisma/schema.prisma`. Si las cambiás, hacelo con una migración nueva y avisame.
+- Capas: uso `controller → service → repository`. Solo los `*.repository.ts` inyectan `PrismaService` (es global). Te propongo hacer lo mismo.
+- Valor repetido en la base (ej. `code`): `isUniqueViolation(error)` → `src/database/unique-violation.error.ts`.
+- `npm run test:e2e` necesita Docker: usa una base aparte (puerto 5433). `resetDatabase(app)` la vacía entre tests.
+
+**Fase 3 lista — ya podés basarte en esta rama**
+- Rutas protegidas: `@UseGuards(JwtAuthGuard)` en el controlador y `@CurrentUser() user: AuthenticatedUser` en el método → `src/common/auth/`. Sin token válido responde `401 UNAUTHORIZED`.
+- Mascotas: importar `PetsModule` e inyectar `PetsService`. Tiene los 5 métodos acordados, con las firmas de este documento.
+- `setDevice` responde `404 PET_NOT_FOUND` y `409 DEVICE_ALREADY_LINKED`. `PET_ALREADY_HAS_DEVICE` lo validás vos antes de llamarlo.
+- Un `petId` que no es UUID también da `404 PET_NOT_FOUND`.
+- Variables nuevas y obligatorias en `.env`: `JWT_SECRET` (mínimo 32 caracteres) y `JWT_EXPIRES_IN` (segundos).
+- El login llega en la Fase 4. Mientras tanto podés firmar un token de prueba con `JwtService`: ejemplo en `test/jwt-auth.e2e-spec.ts`.
+
+**Fase 4 lista — registro y login**
+- Ya funcionan `POST /auth/register`, `POST /auth/login` y `GET /auth/me`. Para probar tus rutas: registrá un usuario y usá su `accessToken` como `Authorization: Bearer ...`.
+- Para documentar errores en Swagger: `ProblemDto` → `src/common/errors/problem.dto.ts` (ej. `@ApiConflictResponse({ type: ProblemDto })`).
+
+**Fase 5 lista — CRUD de mascotas (los 9 endpoints de Dev A están hechos)**
+- Ya funcionan las 5 rutas de `/pets`. Para probar lo tuyo: registrar usuario → `POST /pets` → tus rutas sobre ese `petId`.
+- Tus controladores (`pets/:petId/device`, `pets/:petId/find-me`, ...) no chocan con `PetsController`.
+- `DELETE /pets/:petId` libera el `deviceId` y borra en cascada sus `find_me_commands`.
+- Para documentar respuestas paginadas en Swagger: `PaginationMetaDto` → `src/common/pagination/pagination-meta.dto.ts`.
+- Me falta solo el cierre: README y revisión final contra el contrato.
+
+**Fase 6 lista — Dev A terminado**
+- El `README.md` de la raíz ya tiene la sección "Backend" con mi parte. Agregá ahí la tuya (Ovenbird, dispositivos, variables `OVENBIRD_*`).
+- El filtro de errores ahora respeta el status de las excepciones HTTP 5xx de Nest: `ServiceUnavailableException` sale como `503` (antes salía `500`).
+- `JwtAuthGuard` rechaza tokens sin `sub` o sin `email`. Si firmás tokens de prueba, incluí los dos.
+- Para la fase final: importá tus módulos en `src/app.module.ts` y sumá tus rutas a la lista de `test/openapi.e2e-spec.ts`.
+
+**Cambio importante — los tests ahora corren con Jest, no con Vitest (lo pide la consigna)**
+- Los comandos no cambian: `npm test`, `npm run test:e2e`, `npm run test:cov`. Después de bajar la rama, corré `npm install`.
+- En tus tests: `import { jest } from '@jest/globals'` y `jest.fn()` en lugar de `vi.fn()`. `describe`, `it` y `expect` siguen siendo globales.
+- Ejemplo de un service probado con su repositorio simulado: `src/pets/pets.service.spec.ts`.
+- Si ya escribiste tests con Vitest, avisame y los paso.
+
+---
+
 ## Fase 0 — Acuerdos iniciales (hacer juntos antes de bifurcar ramas)
 
-- [ ] Elegir ORM/query builder para **PostgreSQL** (ej. Prisma, TypeORM o Drizzle) e implementar las migraciones a partir del esquema definido abajo.
-- [ ] Acordar las 3 interfaces compartidas en `src/common/` (un único PR inicial o commit base en `main`):
+- [x] Elegir ORM/query builder para **PostgreSQL** (ej. Prisma, TypeORM o Drizzle) e implementar las migraciones a partir del esquema definido abajo. → **Prisma 7.**
+- [x] Acordar las 3 interfaces compartidas en `src/common/` (un único PR inicial o commit base en `main`):
   1. `AuthenticatedUser` (`{ id: string; email: string }`), decorador `@CurrentUser()` y firma de `JwtAuthGuard`.
   2. Excepción de dominio `AppProblemException` (RFC 9457) y DTO/helper de paginación `{ data, meta: { page, limit, total } }`.
   3. Interfaz/contrato de métodos públicos que exportará `PetsService` (ver sección de consideraciones).
-- [ ] Definir convención de variables de entorno en `backend/.env.example` (`PORT=3001`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `OVENBIRD_URL`, `OVENBIRD_CLIENT_ID`, `OVENBIRD_CLIENT_SECRET`, `FIND_ME_TTL_S=330`).
-- [ ] Decidir si mantener o quitar `@nestjs/observe` del scaffold actual (`src/app.module.ts` y `src/main.ts`) para evitar ruido en el arranque.
+- [x] Definir convención de variables de entorno en `backend/.env.example` (`PORT=3001`, `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN`, `OVENBIRD_URL`, `OVENBIRD_CLIENT_ID`, `OVENBIRD_CLIENT_SECRET`, `FIND_ME_TTL_S=330`).
+- [x] Decidir si mantener o quitar `@nestjs/observe` del scaffold actual (`src/app.module.ts` y `src/main.ts`) para evitar ruido en el arranque. → **Se quitó.**
 
 ---
 
@@ -94,32 +144,32 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 ## Dev A — Core de Dominio Local (Infraestructura, Auth y Mascotas)
 
 ### 1. Bootstrap, errores RFC 9457 y Swagger (`src/common/`, `src/main.ts`)
-- [ ] Configurar `@nestjs/config` con validación de variables de entorno al arranque.
-- [ ] Configurar `main.ts`: prefijo global `/api/v1`, `app.enableCors()`, puerto por `PORT` (default `3001`) y `new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true })`.
-- [ ] Implementar filtro global de excepciones **RFC 9457** (`Content-Type: application/problem+json`, estructura `{ type, title, status, detail, code, errors? }`), mapeando también errores de `ValidationPipe` a `errors: [{ field, message }]`.
-- [ ] Configurar Swagger/OpenAPI en `/api/docs` y `/api/docs-json` con esquema Bearer JWT.
-- [ ] Implementar `GET /api/v1/capabilities` (pública) devolviendo `{ apiVersion: "1", variants: ["find-and-guide"] }`.
+- [x] Configurar `@nestjs/config` con validación de variables de entorno al arranque.
+- [x] Configurar `main.ts`: prefijo global `/api/v1`, `app.enableCors()`, puerto por `PORT` (default `3001`) y `new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true })`.
+- [x] Implementar filtro global de excepciones **RFC 9457** (`Content-Type: application/problem+json`, estructura `{ type, title, status, detail, code, errors? }`), mapeando también errores de `ValidationPipe` a `errors: [{ field, message }]`.
+- [x] Configurar Swagger/OpenAPI en `/api/docs` y `/api/docs-json` con esquema Bearer JWT.
+- [x] Implementar `GET /api/v1/capabilities` (pública) devolviendo `{ apiVersion: "1", variants: ["find-and-guide"] }`.
 
 ### 2. Persistencia (`src/database/`)
-- [ ] Configurar conexión a **PostgreSQL**, migración inicial con el esquema definido arriba y guía (o `docker-compose.yml`) para levantarlo en local.
+- [x] Configurar conexión a **PostgreSQL**, migración inicial con el esquema definido arriba y guía (o `docker-compose.yml`) para levantarlo en local.
 
 ### 3. Autenticación y usuarios (`src/auth/`)
-- [ ] Implementar hashing seguro de contraseñas (`argon2` o `bcrypt`) y emisión/validación de JWT (`AuthToken`: `{ accessToken, tokenType: "Bearer", expiresIn }`).
-- [ ] Implementar `JwtAuthGuard` y decorador `@CurrentUser()`.
-- [ ] `POST /api/v1/auth/register` (pública): validar `password >= 8`, devolver `201 AuthToken` o `409 EMAIL_ALREADY_EXISTS`.
-- [ ] `POST /api/v1/auth/login` (pública): devolver `200 AuthToken` (`@HttpCode(200)`) o `401 INVALID_CREDENTIALS`.
-- [ ] `GET /api/v1/auth/me` (Bearer): devolver `200 User` (`id`, `email`, `name`, `phone?`).
+- [x] Implementar hashing seguro de contraseñas (`argon2` o `bcrypt`) y emisión/validación de JWT (`AuthToken`: `{ accessToken, tokenType: "Bearer", expiresIn }`). → **bcrypt.**
+- [x] Implementar `JwtAuthGuard` y decorador `@CurrentUser()`.
+- [x] `POST /api/v1/auth/register` (pública): validar `password >= 8`, devolver `201 AuthToken` o `409 EMAIL_ALREADY_EXISTS`.
+- [x] `POST /api/v1/auth/login` (pública): devolver `200 AuthToken` (`@HttpCode(200)`) o `401 INVALID_CREDENTIALS`.
+- [x] `GET /api/v1/auth/me` (Bearer): devolver `200 User` (`id`, `email`, `name`, `phone?`).
 
 ### 4. Mascotas (`src/pets/`)
-- [ ] `GET /api/v1/pets` (Bearer): listado paginado (`?page=1&limit=20`, `limit` `1..100`) filtrado estrictamente por `userId`.
-- [ ] `POST /api/v1/pets` (Bearer): crear mascota (`name`, `species`, opcionales `breed`, `birthDate`, `photoUrl`), responder `201 Pet`.
-- [ ] `GET /api/v1/pets/:petId` (Bearer): responder `200 Pet` o `404 PET_NOT_FOUND` (si no existe o es de otro usuario).
-- [ ] `PATCH /api/v1/pets/:petId` (Bearer): actualización parcial, responder `200 Pet` o `404 PET_NOT_FOUND`.
-- [ ] `DELETE /api/v1/pets/:petId` (Bearer): desvincular `deviceId` si tenía collar, borrar mascota y responder `204 No Content`.
-- [ ] Exportar desde `PetsModule` los métodos de servicio acordados para Dev B (búsqueda con validación de dueño, consulta de `deviceId`s vinculados y asignación/desasignación de `deviceId`).
+- [x] `GET /api/v1/pets` (Bearer): listado paginado (`?page=1&limit=20`, `limit` `1..100`) filtrado estrictamente por `userId`.
+- [x] `POST /api/v1/pets` (Bearer): crear mascota (`name`, `species`, opcionales `breed`, `birthDate`, `photoUrl`), responder `201 Pet`.
+- [x] `GET /api/v1/pets/:petId` (Bearer): responder `200 Pet` o `404 PET_NOT_FOUND` (si no existe o es de otro usuario).
+- [x] `PATCH /api/v1/pets/:petId` (Bearer): actualización parcial, responder `200 Pet` o `404 PET_NOT_FOUND`.
+- [x] `DELETE /api/v1/pets/:petId` (Bearer): desvincular `deviceId` si tenía collar, borrar mascota y responder `204 No Content`.
+- [x] Exportar desde `PetsModule` los métodos de servicio acordados para Dev B (búsqueda con validación de dueño, consulta de `deviceId`s vinculados y asignación/desasignación de `deviceId`).
 
 ### 5. Pruebas unitarias (Dev A)
-- [ ] Tests con Vitest para `AuthService` (registro, email duplicado, login válido/inválido, `me`) y `PetsService` (CRUD, paginación, aislamiento entre usuarios, borrado con collar vinculado).
+- [x] Tests con Jest para `AuthService` (registro, email duplicado, login válido/inválido, `me`) y `PetsService` (CRUD, paginación, aislamiento entre usuarios, borrado con collar vinculado).
 
 ---
 
@@ -165,7 +215,7 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
   - Consultar estado actual en `ob.commands.get(commandId)`, responder `200 CommandStatus` (`status`, `detail`, `updatedAt`) y etiquetar en Swagger con `x-variant: "find-and-guide"`.
 
 ### 5. Pruebas unitarias (Dev B)
-- [ ] Tests con Vitest (con `@ovenbird/node` y `PetsService` mockeados) para:
+- [ ] Tests con Jest (con `@ovenbird/node` y `PetsService` mockeados) para:
   - Traducción de errores de `@ovenbird/node`.
   - `DevicesService` (ventana de 10 min en `GET /devices`, casos `409` e idempotencia en `PUT .../device`).
   - `EmbedService` (sin dispositivos `409`, filtrado por `petId`/`deviceIds`, dispositivo ajeno).
@@ -179,7 +229,7 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 - [ ] Probar el flujo punta a punta contra un **dispositivo virtual** de Ovenbird (`POST /v1/account/tenants/:id/virtual-device`), verificando que `POST /find-me` confirme en el acto (`status: "acked"`).
 - [ ] Verificar que `/api/docs-json` cumpla todas las rutas, códigos HTTP, modelos y `x-variant: "find-and-guide"`.
 - [ ] Registrar `allowedOrigins` en el proyecto de Ovenbird (`http://localhost:3000`, `http://localhost:3001` y URLs de despliegue) para pruebas cruzadas con otros grupos.
-- [ ] Completar documentación del backend en el `README.md` raíz (levantado local, BD, variables de entorno y decisiones de RNFs).
+- [ ] Completar documentación del backend en el `README.md` raíz (levantado local, BD, variables de entorno y decisiones de RNFs). → **Parte de Dev A hecha.**
 
 ---
 
@@ -214,5 +264,5 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 
 6. **Particularidades técnicas del proyecto ya creado en `backend/`:**
    - **ESM estricto (`"type": "module"` + `moduleResolution: "nodenext"`):** los imports relativos en TypeScript deben incluir extensión `.js` (como ya hace `src/app.module.ts`).
-   - **Test runner = Vitest:** el template ya tiene configurado `vitest` (`npm test`), no Jest. Mantener ambos suites en Vitest para no duplicar configuración.
+   - **Test runner = Jest:** lo pide la consigna. Como el proyecto es ESM, corre con la opción `--experimental-vm-modules` de Node, que ya está en los scripts (`npm test`). Mantener ambos suites en Jest para no duplicar configuración.
    - **Ramas sugeridas:** trabajar con PRs pequeños por módulo (`feat/backend-core-common`, `feat/backend-auth`, `feat/backend-pets`, `feat/backend-ovenbird`, `feat/backend-devices`, `feat/backend-find-me`) para evitar merges grandes en `app.module.ts`.
