@@ -1,13 +1,14 @@
 import type { PaginatedDto, PetDto } from "@/lib/dto";
-import type { Paginated, Pet } from "@/lib/entities";
-import { apiFetch } from "@/lib/http-client";
-import { toPet } from "@/lib/mappers";
 import type {
   CreatePetInput,
   ListPetsParams,
-  PetRepository,
+  Paginated,
+  Pet,
   UpdatePetInput,
-} from "./pet.repository";
+} from "@/lib/entities";
+import { apiFetch } from "@/lib/http-client";
+import { toPet } from "@/lib/mappers";
+import type { PetRepository } from "./pet.repository";
 
 export class HttpPetRepository implements PetRepository {
   async list({ page = 1, limit = 20 }: ListPetsParams = {}): Promise<Paginated<Pet>> {

@@ -1,11 +1,8 @@
 import type { DeviceDto, PairingCodeDto, PaginatedDto, PetDto } from "@/lib/dto";
-import type { Device, Paginated, PairingCode, Pet } from "@/lib/entities";
+import type { Device, ListDevicesParams, Paginated, PairingCode, Pet } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toDevice, toPairingCode, toPet } from "@/lib/mappers";
-import type {
-  DeviceRepository,
-  ListDevicesParams,
-} from "./device.repository";
+import type { DeviceRepository } from "./device.repository";
 
 interface DeviceListDto {
   data: DeviceDto[];

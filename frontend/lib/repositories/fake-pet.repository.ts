@@ -1,11 +1,13 @@
-import { AppError, type Paginated, type Pet } from "@/lib/entities";
+import {
+  AppError,
+  type CreatePetInput,
+  type ListPetsParams,
+  type Paginated,
+  type Pet,
+  type UpdatePetInput,
+} from "@/lib/entities";
 import { fakeDevices, fakePets, fakeState } from "./fake-store";
-import type {
-  CreatePetInput,
-  ListPetsParams,
-  PetRepository,
-  UpdatePetInput,
-} from "./pet.repository";
+import type { PetRepository } from "./pet.repository";
 
 function findOrThrow(petId: string): Pet {
   const pet = fakePets.find((candidate) => candidate.id === petId);

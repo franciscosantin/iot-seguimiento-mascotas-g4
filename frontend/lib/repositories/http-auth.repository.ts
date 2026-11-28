@@ -1,8 +1,8 @@
 import type { SessionDto, UserDto } from "@/lib/dto";
-import type { AuthSession, User } from "@/lib/entities";
+import type { AuthSession, LoginInput, RegisterInput, User } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toAuthSession, toUser } from "@/lib/mappers";
-import type { AuthRepository, LoginInput, RegisterInput } from "./auth.repository";
+import type { AuthRepository } from "./auth.repository";
 
 export class HttpAuthRepository implements AuthRepository {
   async register(input: RegisterInput): Promise<AuthSession> {

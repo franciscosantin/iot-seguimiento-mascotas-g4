@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
-import { embedTokenRepository } from "@/lib/container";
+import { useState } from "react";
 import { errorMessage } from "@/lib/error-message";
 import type { Pet } from "@/lib/entities";
+import { useEmbedToken } from "@/lib/hooks/use-embed-token";
 import { usePets } from "@/lib/hooks/use-pets";
 import { petMapAdapters } from "@/lib/map-adapter";
 
@@ -60,7 +60,7 @@ function MapContent({
 export function MapPanel() {
   const pets = usePets();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const getToken = useCallback(async () => (await embedTokenRepository.get()).token, []);
+  const getToken = useEmbedToken();
 
   if (pets.isLoading) {
     return (

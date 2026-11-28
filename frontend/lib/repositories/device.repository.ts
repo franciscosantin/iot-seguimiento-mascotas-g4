@@ -1,11 +1,6 @@
-import type { Device, Paginated, PairingCode, Pet } from "@/lib/entities";
+import type { Device, ListDevicesParams, Paginated, PairingCode, Pet } from "@/lib/entities";
 
-export interface ListDevicesParams {
-  page?: number;
-  limit?: number;
-}
-
-/** Port for pairing and linking collars. UI code never sees fetch or the backend. */
+/** Port for pairing and linking collars. Use cases never see fetch or the backend. */
 export interface DeviceRepository {
   createCode(label?: string): Promise<PairingCode>;
   list(params?: ListDevicesParams): Promise<Paginated<Device>>;

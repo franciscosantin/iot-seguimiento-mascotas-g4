@@ -84,6 +84,43 @@ export interface Paginated<T> {
   meta: { page: number; limit: number; total: number };
 }
 
+/** App-owned inputs accepted by use cases. Wire DTOs stay in the data layer. */
+export interface LoginInput {
+  email: string;
+  password: string;
+}
+
+export interface RegisterInput extends LoginInput {
+  name: string;
+  phone?: string;
+}
+
+export interface ListPetsParams {
+  page?: number;
+  limit?: number;
+}
+
+export interface CreatePetInput {
+  name: string;
+  species: Species;
+  breed?: string;
+  birthDate?: string;
+  photoUrl?: string;
+}
+
+export interface UpdatePetInput {
+  name?: string;
+  species?: Species;
+  breed?: string | null;
+  birthDate?: string | null;
+  photoUrl?: string | null;
+}
+
+export interface ListDevicesParams {
+  page?: number;
+  limit?: number;
+}
+
 /** Semantic error kinds. HTTP statuses and backend codes stop at the data layer. */
 export type AppErrorKind =
   | "unauthorized"

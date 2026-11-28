@@ -11,7 +11,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - All user-facing copy is centralized in `lib/error-message.ts`; the old `auth-error.ts`/`find-me-error.ts` helpers were folded into it. Fake repositories now throw `AppError` directly, and the BFF keeps its problem machinery server-only.
   - Verify: no `ApiError`, HTTP status or backend code string in the UI screens; 401 redirect and copy still work.
 
-- [ ] **2. Add real use cases to the Business Logic layer.**
+- [x] **2. Add real use cases to the Business Logic layer.**
   - Plain functions/classes in `lib/use-cases/` that receive repository ports as arguments (auth, pets, devices, capabilities, find-me, embed-token). No React, Next.js, DTOs, `fetch` or SDK imports.
   - Hooks call use cases instead of calling repositories directly.
   - Verify: `lib/use-cases/**` imports only `lib/entities` and repository port types.

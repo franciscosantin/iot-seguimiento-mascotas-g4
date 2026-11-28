@@ -1,9 +1,13 @@
-import { AppError, type Device, type Paginated, type PairingCode, type Pet } from "@/lib/entities";
+import {
+  AppError,
+  type Device,
+  type ListDevicesParams,
+  type Paginated,
+  type PairingCode,
+  type Pet,
+} from "@/lib/entities";
 import { fakeDevices, fakePets } from "./fake-store";
-import type {
-  DeviceRepository,
-  ListDevicesParams,
-} from "./device.repository";
+import type { DeviceRepository } from "./device.repository";
 
 let activeCode: PairingCode | null = null;
 let discoverableDeviceId: string | null = null;
