@@ -27,7 +27,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
 
 ## P1 — Contract compliance / UX
 
-- [ ] **5. Honor pagination in the pets UI.**
+- [x] **5. Honor pagination in the pets UI.**
   - `lib/hooks/use-pets.ts:13-18` calls `list()` with no args; `app/dashboard/pets/page.tsx:29` ignores `meta`. Add page/limit state and controls.
   - Verify: pets beyond the first 20 are reachable.
 

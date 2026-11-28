@@ -4,11 +4,12 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { type Device, type PairingCode } from "@/lib/entities";
 import { errorMessage } from "@/lib/error-message";
 import {
-  useDevices,
+  useInfiniteDevices,
   useLinkDevice,
   usePairingCode,
   useUnlinkDevice,
 } from "@/lib/hooks/use-devices";
+import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
 import { formatDate } from "@/lib/pet-labels";
 
 const buttonClassName =
@@ -72,10 +73,17 @@ export function PairingPanel({ petId, deviceId }: { petId: string; deviceId: str
   const visibleCode = deviceId ? null : code;
   const [now, setNow] = useNow(Boolean(visibleCode));
   const expired = visibleCode !== null && now >= visibleCode.expiresAt.getTime();
-  const devices = useDevices(Boolean(visibleCode) && !expired);
+  const devices = useInfiniteDevices(Boolean(visibleCode) && !expired);
+  const sentinelRef = useInfiniteScroll(
+    devices.hasNextPage ?? false,
+    devices.isFetchingNextPage,
+    devices.fetchNextPage,
+  );
   const codeMutation = usePairingCode();
   const unlink = useUnlinkDevice(petId);
   const link = useLinkDevice(petId, () => setCode(null));
+  const allDevices = devices.data?.pages.flatMap((page) => page.data) ?? [];
+  const freeDevices = allDevices.filter((device) => device.petId === null);
 
   return (
     <section className="mt-6 rounded-2xl border border-black/[.08] bg-white p-6 dark:border-white/[.145] dark:bg-zinc-950">
@@ -184,21 +192,30 @@ export function PairingPanel({ petId, deviceId }: { petId: string; deviceId: str
                   ) : null}
 
                   <ul className="mt-3 grid gap-2">
-                    {(devices.data?.data ?? [])
-                      .filter((device) => device.petId === null)
-                      .map((device) => (
-                        <DeviceOption
-                          key={device.deviceId}
-                          device={device}
-                          pending={link.isPending && link.variables === device.deviceId}
-                          onLink={() => {
-                            link.mutate(device.deviceId);
-                          }}
-                        />
-                      ))}
+                    {freeDevices.map((device) => (
+                      <DeviceOption
+                        key={device.deviceId}
+                        device={device}
+                        pending={link.isPending && link.variables === device.deviceId}
+                        onLink={() => {
+                          link.mutate(device.deviceId);
+                        }}
+                      />
+                    ))}
                   </ul>
+                  <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+                  {devices.hasNextPage || devices.isFetchingNextPage ? (
+                    <p
+                      aria-live="polite"
+                      className="mt-3 text-sm text-zinc-600 dark:text-zinc-400"
+                    >
+                      {devices.isFetchingNextPage
+                        ? "Buscando más collares…"
+                        : "Deslizá para ver más collares."}
+                    </p>
+                  ) : null}
 
-                  {devices.data?.data.every((device) => device.petId !== null) ? (
+                  {devices.data && !devices.hasNextPage && freeDevices.length === 0 ? (
                     <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
                       Todavía no apareció ningún collar nuevo. Repetí la búsqueda después de
                       ingresar el código en la app.

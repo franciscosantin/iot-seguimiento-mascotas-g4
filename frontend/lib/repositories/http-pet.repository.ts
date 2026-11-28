@@ -13,7 +13,8 @@ import type { PetRepository } from "./pet.repository";
 export class HttpPetRepository implements PetRepository {
   async list({ page = 1, limit = 20 }: ListPetsParams = {}): Promise<Paginated<Pet>> {
     const dto = await apiFetch<PaginatedDto<PetDto>>(`/pets?page=${page}&limit=${limit}`);
-    return { data: dto.data.map(toPet), meta: dto.meta };
+    const meta = dto.meta ?? { page, limit, total: dto.data.length };
+    return { data: dto.data.map(toPet), meta };
   }
 
   async get(petId: string): Promise<Pet> {

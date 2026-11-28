@@ -5,7 +5,8 @@ import { useState } from "react";
 import { errorMessage } from "@/lib/error-message";
 import type { Pet } from "@/lib/entities";
 import { useEmbedToken } from "@/lib/hooks/use-embed-token";
-import { usePets } from "@/lib/hooks/use-pets";
+import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
+import { useInfinitePets } from "@/lib/hooks/use-pets";
 import { petMapAdapters } from "@/lib/map-adapter";
 
 const { TelemetryProvider, PetMap, DeviceStatusCard } = petMapAdapters;
@@ -58,7 +59,12 @@ function MapContent({
 }
 
 export function MapPanel() {
-  const pets = usePets();
+  const pets = useInfinitePets();
+  const sentinelRef = useInfiniteScroll(
+    pets.hasNextPage ?? false,
+    pets.isFetchingNextPage,
+    pets.fetchNextPage,
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const getToken = useEmbedToken();
 
@@ -80,7 +86,8 @@ export function MapPanel() {
     );
   }
 
-  const linked = (pets.data?.data ?? []).filter((pet) => pet.deviceId);
+  const linked =
+    pets.data?.pages.flatMap((page) => page.data).filter((pet) => pet.deviceId) ?? [];
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-10">
@@ -88,23 +95,42 @@ export function MapPanel() {
       <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
         Ubicación y estado de las mascotas con collar vinculado.
       </p>
+      <div ref={sentinelRef} aria-hidden="true" className="h-px" />
 
       {linked.length === 0 ? (
-        <div className="mt-8 rounded-xl border border-dashed border-black/[.12] p-8 text-center dark:border-white/[.2]">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Ninguna mascota tiene un collar vinculado todavía.
+        pets.hasNextPage || pets.isFetchingNextPage ? (
+          <p className="mt-8 text-sm text-zinc-600 dark:text-zinc-400">
+            Buscando mascotas con collar…
           </p>
-          <Link
-            href="/dashboard/pets"
-            className="mt-4 inline-block text-sm font-medium underline underline-offset-4"
-          >
-            Ver mis mascotas
-          </Link>
-        </div>
+        ) : (
+          <div className="mt-8 rounded-xl border border-dashed border-black/[.12] p-8 text-center dark:border-white/[.2]">
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Ninguna mascota tiene un collar vinculado todavía.
+            </p>
+            <Link
+              href="/dashboard/pets"
+              className="mt-4 inline-block text-sm font-medium underline underline-offset-4"
+            >
+              Ver mis mascotas
+            </Link>
+          </div>
+        )
       ) : (
-        <TelemetryProvider getToken={getToken}>
-          <MapContent pets={linked} selectedId={selectedId} onSelect={setSelectedId} />
-        </TelemetryProvider>
+        <>
+          <TelemetryProvider getToken={getToken}>
+            <MapContent pets={linked} selectedId={selectedId} onSelect={setSelectedId} />
+          </TelemetryProvider>
+          <p
+            aria-live="polite"
+            className="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"
+          >
+            {pets.isFetchingNextPage
+              ? "Cargando más mascotas…"
+              : pets.hasNextPage
+                ? "Deslizá para ver más mascotas."
+                : null}
+          </p>
+        </>
       )}
     </main>
   );

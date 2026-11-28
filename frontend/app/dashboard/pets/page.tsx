@@ -2,11 +2,17 @@
 
 import Link from "next/link";
 import { errorMessage } from "@/lib/error-message";
-import { usePets } from "@/lib/hooks/use-pets";
+import { useInfinitePets } from "@/lib/hooks/use-pets";
+import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
 import { formatBirthDate, speciesLabel } from "@/lib/pet-labels";
 
 export default function PetsPage() {
-  const pets = usePets();
+  const pets = useInfinitePets();
+  const sentinelRef = useInfiniteScroll(
+    pets.hasNextPage ?? false,
+    pets.isFetchingNextPage,
+    pets.fetchNextPage,
+  );
 
   if (pets.isLoading) {
     return (
@@ -26,7 +32,7 @@ export default function PetsPage() {
     );
   }
 
-  const list = pets.data?.data ?? [];
+  const list = pets.data?.pages.flatMap((page) => page.data) ?? [];
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-10">
@@ -58,38 +64,51 @@ export default function PetsPage() {
           </Link>
         </div>
       ) : (
-        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
-          {list.map((pet) => (
-            <li key={pet.id}>
-              <Link
-                href={`/dashboard/pets/${pet.id}`}
-                className="block h-full rounded-xl border border-black/[.08] bg-white p-5 transition-colors hover:bg-black/[.02] dark:border-white/[.145] dark:bg-zinc-950 dark:hover:bg-white/[.04]"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="text-lg font-semibold">{pet.name}</h2>
-                  <span className="rounded-full border border-black/[.12] px-2 py-0.5 text-xs text-zinc-600 dark:border-white/[.2] dark:text-zinc-400">
-                    {speciesLabel(pet.species)}
-                  </span>
-                </div>
+        <>
+          <ul className="mt-6 grid gap-4 sm:grid-cols-2">
+            {list.map((pet) => (
+              <li key={pet.id}>
+                <Link
+                  href={`/dashboard/pets/${pet.id}`}
+                  className="block h-full rounded-xl border border-black/[.08] bg-white p-5 transition-colors hover:bg-black/[.02] dark:border-white/[.145] dark:bg-zinc-950 dark:hover:bg-white/[.04]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="text-lg font-semibold">{pet.name}</h2>
+                    <span className="rounded-full border border-black/[.12] px-2 py-0.5 text-xs text-zinc-600 dark:border-white/[.2] dark:text-zinc-400">
+                      {speciesLabel(pet.species)}
+                    </span>
+                  </div>
 
-                <dl className="mt-4 space-y-1 text-sm text-zinc-600 dark:text-zinc-400">
-                  <div className="flex justify-between gap-3">
-                    <dt>Raza</dt>
-                    <dd>{pet.breed || "—"}</dd>
-                  </div>
-                  <div className="flex justify-between gap-3">
-                    <dt>Nacimiento</dt>
-                    <dd>{formatBirthDate(pet.birthDate)}</dd>
-                  </div>
-                  <div className="flex justify-between gap-3">
-                    <dt>Collar</dt>
-                    <dd>{pet.deviceId ? "Vinculado" : "Sin vincular"}</dd>
-                  </div>
-                </dl>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                  <dl className="mt-4 space-y-1 text-sm text-zinc-600 dark:text-zinc-400">
+                    <div className="flex justify-between gap-3">
+                      <dt>Raza</dt>
+                      <dd>{pet.breed || "—"}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt>Nacimiento</dt>
+                      <dd>{formatBirthDate(pet.birthDate)}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt>Collar</dt>
+                      <dd>{pet.deviceId ? "Vinculado" : "Sin vincular"}</dd>
+                    </div>
+                  </dl>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+          <p
+            aria-live="polite"
+            className="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"
+          >
+            {pets.isFetchingNextPage
+              ? "Cargando más mascotas…"
+              : pets.hasNextPage
+                ? "Deslizá para ver más mascotas."
+                : null}
+          </p>
+        </>
       )}
     </main>
   );

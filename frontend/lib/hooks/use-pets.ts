@@ -1,17 +1,23 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CreatePetInput, UpdatePetInput } from "@/lib/entities";
 import { useUseCases } from "@/lib/use-cases-context";
 
+/** Prefix kept so a mutation invalidates every infinite page at once. */
 export const PETS_LIST_KEY = ["pets", "list"] as const;
 export const petKey = (petId: string) => ["pets", "detail", petId] as const;
 
-export function usePets() {
+export function useInfinitePets(limit = 20) {
   const { pets } = useUseCases();
-  return useQuery({
-    queryKey: PETS_LIST_KEY,
-    queryFn: () => pets.list(),
+  return useInfiniteQuery({
+    queryKey: [...PETS_LIST_KEY, "infinite", limit] as const,
+    queryFn: ({ pageParam }) => pets.list({ page: pageParam, limit }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, allPages) =>
+      allPages.length * lastPage.meta.limit < lastPage.meta.total
+        ? allPages.length + 1
+        : undefined,
     retry: false,
   });
 }

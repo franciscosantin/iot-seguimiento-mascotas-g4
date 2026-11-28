@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useUseCases } from "@/lib/use-cases-context";
 import { PETS_LIST_KEY, petKey } from "./use-pets";
 
@@ -13,11 +13,16 @@ export function usePairingCode() {
   });
 }
 
-export function useDevices(enabled: boolean) {
+export function useInfiniteDevices(enabled: boolean, limit = 20) {
   const { devices } = useUseCases();
-  return useQuery({
-    queryKey: DEVICES_KEY,
-    queryFn: () => devices.list(),
+  return useInfiniteQuery({
+    queryKey: [...DEVICES_KEY, "infinite", limit] as const,
+    queryFn: ({ pageParam }) => devices.list({ page: pageParam, limit }),
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, allPages) =>
+      allPages.length * lastPage.meta.limit < lastPage.meta.total
+        ? allPages.length + 1
+        : undefined,
     enabled,
     retry: false,
   });
