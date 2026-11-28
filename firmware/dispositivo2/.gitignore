@@ -1,0 +1,5 @@
+build/
+.pio/
+# Configuracion local con valores reales de la placa (nunca al repositorio)
+platformio_local.ini
+config_local.h
