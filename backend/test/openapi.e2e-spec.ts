@@ -6,19 +6,34 @@ import { createTestApp } from './helpers/create-test-app.js';
 interface Operation {
   responses: Record<string, unknown>;
   security?: Record<string, unknown>[];
+  'x-variant'?: string;
 }
 
-// Operaciones de Dev A según el contrato: [método, ruta, código de éxito, requiere Bearer].
-const operations: [string, string, string, boolean][] = [
-  ['get', '/api/v1/capabilities', '200', false],
-  ['post', '/api/v1/auth/register', '201', false],
-  ['post', '/api/v1/auth/login', '200', false],
-  ['get', '/api/v1/auth/me', '200', true],
-  ['get', '/api/v1/pets', '200', true],
-  ['post', '/api/v1/pets', '201', true],
-  ['get', '/api/v1/pets/{petId}', '200', true],
-  ['patch', '/api/v1/pets/{petId}', '200', true],
-  ['delete', '/api/v1/pets/{petId}', '204', true],
+// Operaciones del contrato completo (14 comunes + 2 variante find-and-guide):
+// [método, ruta, código de éxito, requiere Bearer, variante o null].
+const operations: [string, string, string, boolean, string | null][] = [
+  ['get', '/api/v1/capabilities', '200', false, null],
+  ['post', '/api/v1/auth/register', '201', false, null],
+  ['post', '/api/v1/auth/login', '200', false, null],
+  ['get', '/api/v1/auth/me', '200', true, null],
+  ['get', '/api/v1/pets', '200', true, null],
+  ['post', '/api/v1/pets', '201', true, null],
+  ['get', '/api/v1/pets/{petId}', '200', true, null],
+  ['patch', '/api/v1/pets/{petId}', '200', true, null],
+  ['delete', '/api/v1/pets/{petId}', '204', true, null],
+  ['post', '/api/v1/pairing-codes', '201', true, null],
+  ['get', '/api/v1/devices', '200', true, null],
+  ['put', '/api/v1/pets/{petId}/device', '200', true, null],
+  ['delete', '/api/v1/pets/{petId}/device', '204', true, null],
+  ['post', '/api/v1/embed-token', '200', true, null],
+  ['post', '/api/v1/pets/{petId}/find-me', '202', true, 'find-and-guide'],
+  [
+    'get',
+    '/api/v1/pets/{petId}/commands/{commandId}',
+    '200',
+    true,
+    'find-and-guide',
+  ],
 ];
 
 describe('Swagger / OpenAPI', () => {
@@ -49,12 +64,15 @@ describe('Swagger / OpenAPI', () => {
 
   it.each(operations)(
     'documenta %s %s con respuesta %s',
-    (method, path, status, bearer) => {
+    (method, path, status, bearer, variant) => {
       const operation = document.paths[path]?.[method];
 
       expect(operation).toBeDefined();
       expect(operation.responses).toHaveProperty(status);
       expect(operation.security ?? []).toEqual(bearer ? [{ bearer: [] }] : []);
+      if (variant) {
+        expect(operation['x-variant']).toBe(variant);
+      }
     },
   );
 

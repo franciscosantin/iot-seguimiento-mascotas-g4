@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { plainToInstance, Type } from 'class-transformer';
 import {
   IsInt,
+  IsNotEmpty,
   IsString,
   Matches,
   Max,
@@ -31,6 +32,26 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(60)
   JWT_EXPIRES_IN: number = 3600;
+
+  @Matches(/^https?:\/\/.+/, {
+    message: 'OVENBIRD_URL must be an http:// or https:// URL',
+  })
+  OVENBIRD_URL: string;
+
+  @IsString()
+  @IsNotEmpty()
+  OVENBIRD_CLIENT_ID: string;
+
+  @IsString()
+  @IsNotEmpty()
+  OVENBIRD_CLIENT_SECRET: string;
+
+  /** Vigencia del comando find_me en Ovenbird, en segundos. */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(3600)
+  FIND_ME_TTL_S: number = 330;
 }
 
 export function validateEnv(
