@@ -12,6 +12,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const me = useMe();
   const logout = useLogout();
   const sessionReady = Boolean(me.data);
+  const sessionError = sessionReady ? null : me.error;
 
   useEffect(() => {
     if (me.error instanceof AppError && me.error.kind === "unauthorized") {
@@ -23,13 +24,27 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     <>
       {sessionReady ? null : (
         <main className="flex flex-1 items-center justify-center px-4 py-10">
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {me.error instanceof AppError && me.error.kind === "unauthorized"
-              ? "Redirigiendo al inicio de sesión…"
-              : me.error
-                ? errorMessage(me.error)
-                : "Cargando sesión…"}
-          </p>
+          {sessionError instanceof AppError && sessionError.kind === "unauthorized" ? (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Redirigiendo al inicio de sesión…
+            </p>
+          ) : sessionError ? (
+            <div className="grid justify-items-center gap-3 text-center">
+              <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+                {errorMessage(sessionError)}
+              </p>
+              <button
+                type="button"
+                onClick={() => me.refetch()}
+                disabled={me.isFetching}
+                className="rounded-lg border border-black/[.12] px-3 py-1.5 text-sm font-medium transition-colors hover:bg-black/[.04] disabled:opacity-50 dark:border-white/[.2] dark:hover:bg-white/[.06]"
+              >
+                Reintentar
+              </button>
+            </div>
+          ) : (
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">Cargando sesión…</p>
+          )}
         </main>
       )}
 
@@ -40,7 +55,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               Seguimiento
             </Link>
 
-            <nav className="flex items-center gap-4 text-sm">
+            <nav className="flex flex-wrap items-center gap-4 text-sm">
               <Link
                 href="/dashboard/mapa"
                 className="text-zinc-600 hover:text-foreground dark:text-zinc-400 dark:hover:text-foreground"
@@ -54,13 +69,19 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                 Mis mascotas
               </Link>
               <span className="hidden text-zinc-500 sm:inline">{me.data?.name}</span>
+              {logout.error ? (
+                <span role="alert" className="text-sm text-red-600 dark:text-red-400">
+                  {errorMessage(logout.error)}
+                </span>
+              ) : null}
               <button
                 type="button"
                 onClick={async () => {
                   try {
                     await logout.mutateAsync();
-                  } finally {
                     router.replace("/login");
+                  } catch {
+                    // The mutation error is rendered next to the button.
                   }
                 }}
                 disabled={logout.isPending}

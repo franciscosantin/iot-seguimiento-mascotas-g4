@@ -47,7 +47,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - `map-panel.tsx:63` can reject (401, `NO_LINKED_DEVICES`, BFF 502) but `:105-107` has no fallback. Add visible error + retry around `TelemetryProvider`.
   - Verify: token failure renders a retry, not a blank map.
 
-- [ ] **10. Remove the dashboard guard dead-end.**
+- [x] **10. Remove the dashboard guard dead-end.**
   - `app/dashboard/layout.tsx:24-36` hides children for any non-401 error with no retry; `:59-64` swallows logout errors in `finally`.
   - Verify: non-401 failure shows a retry; logout failure is visible.
 
