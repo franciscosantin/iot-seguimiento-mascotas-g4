@@ -65,7 +65,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - Ports split between `lib/repositories/*.repository.ts` and `lib/ports/`; `DeviceListDto` local to `http-device.repository.ts:10-13`; `TokenType`/`Species` duplicated in `entities.ts:3-4` and `dto.ts:3-4`.
   - Verify: one location per concept.
 
-- [ ] **14. Automated tests for critical flows.**
+- [x] **14. Automated tests for critical flows.**
   - Deferred by request; kept here because it remains an explicit consigna requirement (`:87`). Verify with a login → pets → pairing → map → variant-hidden smoke script.
 
 ## External blockers (not fixable in this frontend alone)

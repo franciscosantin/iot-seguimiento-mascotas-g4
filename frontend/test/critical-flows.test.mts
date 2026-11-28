@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { supportsFindMe } from "@/lib/find-me-capability";
+import { FakeAuthRepository } from "@/lib/repositories/fake-auth.repository";
+import { FakeCapabilitiesRepository } from "@/lib/repositories/fake-capabilities.repository";
+import { FakeDeviceRepository } from "@/lib/repositories/fake-device.repository";
+import { FakeEmbedTokenRepository } from "@/lib/repositories/fake-embed-token.repository";
+import { FakePetRepository } from "@/lib/repositories/fake-pet.repository";
+import { createAuthUseCases } from "@/lib/use-cases/auth";
+import { createCapabilitiesUseCases } from "@/lib/use-cases/capabilities";
+import { createDeviceUseCases } from "@/lib/use-cases/devices";
+import { createEmbedTokenUseCases } from "@/lib/use-cases/embed-token";
+import { createPetUseCases } from "@/lib/use-cases/pets";
+
+test("critical flow: login → pets → pairing → map → variant gate", async () => {
+  const auth = createAuthUseCases(new FakeAuthRepository());
+  const session = await auth.login({ email: "demo@example.com", password: "secret" });
+  assert.equal(session.tokenType, "Bearer");
+  assert.equal((await auth.me()).id, session.user?.id);
+
+  const pets = createPetUseCases(new FakePetRepository());
+  const firstPage = await pets.list({ page: 1, limit: 1 });
+  assert.equal(firstPage.data.length, 1);
+  assert.equal(firstPage.meta.total, 2);
+  const created = await pets.create({ name: "Mapa", species: "dog", birthDate: "2021-02-01" });
+  assert.equal((await pets.get(created.id)).name, created.name);
+  assert.equal(created.birthDate?.toISOString().slice(0, 10), "2021-02-01");
+
+  const devices = createDeviceUseCases(new FakeDeviceRepository());
+  const code = await devices.createCode("collar de prueba");
+  assert.equal(code.code.length, 6);
+  assert.ok(code.expiresAt.getTime() > Date.now());
+  const discoverable = await devices.list();
+  assert.ok(discoverable.data.some((device) => device.deviceId === "fake-device-2"));
+  const linked = await devices.link("fake-pet-2", "fake-device-2");
+  assert.equal(linked.deviceId, "fake-device-2");
+  assert.equal((await pets.get("fake-pet-2")).deviceId, "fake-device-2");
+
+  const embedToken = await createEmbedTokenUseCases(new FakeEmbedTokenRepository()).get();
+  assert.equal(embedToken.token, "fake-embed-token");
+  assert.ok(embedToken.expiresAt.getTime() > Date.now());
+
+  const capabilities = await createCapabilitiesUseCases(new FakeCapabilitiesRepository()).get();
+  assert.equal(supportsFindMe(capabilities), true);
+  assert.equal(supportsFindMe({ apiVersion: capabilities.apiVersion, variants: [] }), false);
+});

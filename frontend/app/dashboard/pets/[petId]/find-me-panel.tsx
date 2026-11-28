@@ -2,8 +2,9 @@
 
 import { Field, Form, Formik } from "formik";
 import { useEffect, useState } from "react";
-import { commandDetailMessage, errorMessage } from "@/lib/error-message";
 import type { CommandStatus, FindMeCommand } from "@/lib/entities";
+import { commandDetailMessage, errorMessage } from "@/lib/error-message";
+import { supportsFindMe } from "@/lib/find-me-capability";
 import { useCapabilities, useCommandStatus, useFindMe } from "@/lib/hooks/use-find-me";
 import {
   findMeSchema,
@@ -92,7 +93,7 @@ export function FindMePanel({ petId, deviceId }: { petId: string; deviceId: stri
     );
   }
 
-  if (!capabilities.data.variants.includes("find-and-guide")) {
+  if (!supportsFindMe(capabilities.data)) {
     return null;
   }
 
