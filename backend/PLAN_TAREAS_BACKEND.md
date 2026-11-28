@@ -176,46 +176,46 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 ## Dev B — Integración IoT (Ovenbird, Dispositivos, Embed y Variante G4)
 
 ### 1. Módulo Ovenbird y traducción de errores (`src/ovenbird/`)
-- [ ] Instalar `@ovenbird/node` desde el tarball de la cátedra y registrar `OvenbirdModule.forRootAsync` leyendo `OVENBIRD_URL`, `OVENBIRD_CLIENT_ID` y `OVENBIRD_CLIENT_SECRET` (sin exponer secretos en logs ni respuestas).
-- [ ] Implementar traductor/filtro de errores del SDK a `AppProblemException` (RFC 9457):
+- [x] Instalar `@ovenbird/node` desde el tarball de la cátedra y registrar `OvenbirdModule.forRootAsync` leyendo `OVENBIRD_URL`, `OVENBIRD_CLIENT_ID` y `OVENBIRD_CLIENT_SECRET` (sin exponer secretos en logs ni respuestas).
+- [x] Implementar traductor/filtro de errores del SDK a `AppProblemException` (RFC 9457):
   - `OvenbirdNotFoundError` → `404`
   - `OvenbirdValidationError` → `422`
   - `OvenbirdRateLimitError` → `429`
   - `OvenbirdAuthError` / red / `5xx` → `502`/`503` (mensaje genérico, sin detalles internos ni credenciales).
 
 ### 2. Emparejamiento, listado y vínculo de dispositivos (`src/devices/`)
-- [ ] `POST /api/v1/pairing-codes` (Bearer): llamar a `ob.pairing.createCode({ label })`, persistir `{ user_id, code, label, expires_at }` en `pairing_codes` y responder `201 { code, expiresAt }`.
-- [ ] `GET /api/v1/devices` (Bearer): consultar `ob.devices.list()` y filtrar para devolver solo:
+- [x] `POST /api/v1/pairing-codes` (Bearer): llamar a `ob.pairing.createCode({ label })`, persistir `{ user_id, code, label, expires_at }` en `pairing_codes` y responder `201 { code, expiresAt }`.
+- [x] `GET /api/v1/devices` (Bearer): consultar `ob.devices.list()` y filtrar para devolver solo:
   1. Dispositivos ya vinculados a mascotas del usuario autenticado (`petId` completo).
   2. Dispositivos sin vincular (`petId: null`) aparecidos dentro de la vigencia de 10 min de un registro en `pairing_codes` generado por ese usuario.
   - Soportar paginación `?page=1&limit=20` y serializar al modelo `Device`.
-- [ ] `PUT /api/v1/pets/:petId/device` (Bearer):
+- [x] `PUT /api/v1/pets/:petId/device` (Bearer):
   - Validar pertenencia de `petId` (`404 PET_NOT_FOUND`) y existencia del dispositivo en Ovenbird (`404`).
   - Idempotente si la mascota ya tiene ese mismo `deviceId` (`200 Pet`).
   - `409 DEVICE_ALREADY_LINKED` si el `deviceId` pertenece a otra mascota.
   - `409 PET_ALREADY_HAS_DEVICE` si la mascota ya tiene otro `deviceId`.
   - Vincular y responder `200 Pet`.
-- [ ] `DELETE /api/v1/pets/:petId/device` (Bearer): validar pertenencia (`404 PET_NOT_FOUND`), desvincular y responder `204 No Content`.
+- [x] `DELETE /api/v1/pets/:petId/device` (Bearer): validar pertenencia (`404 PET_NOT_FOUND`), desvincular y responder `204 No Content`.
 
 ### 3. Token de embebido para el mapa (`src/embed/`)
-- [ ] `POST /api/v1/embed-token` (Bearer): responder **`200`** (`@HttpCode(200)`) con `{ token, expiresAt }`.
+- [x] `POST /api/v1/embed-token` (Bearer): responder **`200`** (`@HttpCode(200)`) con `{ token, expiresAt }`.
   - Sin `deviceIds` ni `petId`: obtener todos los `deviceId` vinculados del usuario (`1..50`); si no tiene ninguno → `409 NO_LINKED_DEVICES`.
   - Con `petId` o `deviceIds`: verificar pertenencia estricta al usuario (`403`/`404` si incluye alguno ajeno).
   - Emitir token con `ob.embed.createToken` respetando `ttlS` (`1..3600`, default Ovenbird `900`).
 
 ### 4. Variante Grupo 4 — Buscar y guiar (`src/find-me/`)
-- [ ] `POST /api/v1/pets/:petId/find-me` (Bearer):
+- [x] `POST /api/v1/pets/:petId/find-me` (Bearer):
   - Validar `durationS` (opcional, entero `0..60`, default `10`).
   - Validar pertenencia de `petId` (`404 PET_NOT_FOUND`) y que tenga collar (`deviceId == null` → `409 PET_WITHOUT_DEVICE`).
   - Enviar comando asíncrono con `ob.commands.send` (DP `find_me`, `ttlS` default `330` configurable por env), registrar en `find_me_commands` y responder **`202 Accepted`** (`@HttpCode(202)`) con `FindMeCommand`.
   - Etiquetar operación en Swagger con `x-variant: "find-and-guide"`.
-- [ ] `GET /api/v1/pets/:petId/commands/:commandId` (Bearer):
+- [x] `GET /api/v1/pets/:petId/commands/:commandId` (Bearer):
   - Validar pertenencia de `petId` (`404 PET_NOT_FOUND`).
   - Verificar contra `find_me_commands` (y el `deviceId` actual de la mascota) que `commandId` corresponda a esa mascota; si no existe o no coincide → `404 COMMAND_NOT_FOUND`.
   - Consultar estado actual en `ob.commands.get(commandId)`, responder `200 CommandStatus` (`status`, `detail`, `updatedAt`) y etiquetar en Swagger con `x-variant: "find-and-guide"`.
 
 ### 5. Pruebas unitarias (Dev B)
-- [ ] Tests con Jest (con `@ovenbird/node` y `PetsService` mockeados) para:
+- [x] Tests con Jest (con `@ovenbird/node` y `PetsService` mockeados) para:
   - Traducción de errores de `@ovenbird/node`.
   - `DevicesService` (ventana de 10 min en `GET /devices`, casos `409` e idempotencia en `PUT .../device`).
   - `EmbedService` (sin dispositivos `409`, filtrado por `petId`/`deviceIds`, dispositivo ajeno).
@@ -225,11 +225,11 @@ CREATE INDEX idx_find_me_commands_pet_id ON find_me_commands (pet_id);
 
 ## Fase final — Integración y verificación conjunta
 
-- [ ] Conectar todos los módulos en `src/app.module.ts` y correr `npm run lint`, `npm test` y `npm run build`.
+- [x] Conectar todos los módulos en `src/app.module.ts` y correr `npm run lint`, `npm test` y `npm run build`.
 - [ ] Probar el flujo punta a punta contra un **dispositivo virtual** de Ovenbird (`POST /v1/account/tenants/:id/virtual-device`), verificando que `POST /find-me` confirme en el acto (`status: "acked"`).
-- [ ] Verificar que `/api/docs-json` cumpla todas las rutas, códigos HTTP, modelos y `x-variant: "find-and-guide"`.
+- [x] Verificar que `/api/docs-json` cumpla todas las rutas, códigos HTTP, modelos y `x-variant: "find-and-guide"`.
 - [ ] Registrar `allowedOrigins` en el proyecto de Ovenbird (`http://localhost:3000`, `http://localhost:3001` y URLs de despliegue) para pruebas cruzadas con otros grupos.
-- [ ] Completar documentación del backend en el `README.md` raíz (levantado local, BD, variables de entorno y decisiones de RNFs). → **Parte de Dev A hecha.**
+- [x] Completar documentación del backend en el `README.md` raíz (levantado local, BD, variables de entorno y decisiones de RNFs). → **Dev A y Dev B hechos.**
 
 ---
 

@@ -8,6 +8,10 @@ Object.assign(process.env, {
   DATABASE_URL: 'postgresql://pets:pets@localhost:5433/pets_test',
   JWT_SECRET: 'e2e-only-secret-not-used-outside-tests',
   JWT_EXPIRES_IN: '3600',
+  OVENBIRD_URL: 'http://ovenbird.test',
+  OVENBIRD_CLIENT_ID: 'e2e-client-id',
+  OVENBIRD_CLIENT_SECRET: 'e2e-client-secret',
+  FIND_ME_TTL_S: '330',
 });
 
 /** @type {import('jest').Config} */
