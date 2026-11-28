@@ -1,0 +1,6 @@
+build/
+.pio/
+wokwi_package/
+# Configuracion local de la placa (nunca al repositorio)
+platformio_local.ini
+config_local.h
