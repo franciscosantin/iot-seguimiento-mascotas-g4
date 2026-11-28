@@ -1,5 +1,5 @@
 import type { Device, ListDevicesParams, Paginated, PairingCode, Pet } from "@/lib/entities";
-import type { DeviceRepository } from "@/lib/repositories/device.repository";
+import type { DeviceRepository } from "@/lib/ports/repositories";
 
 /** Pairing and linking operations. The port decides real vs fake behavior. */
 export function createDeviceUseCases(port: DeviceRepository) {

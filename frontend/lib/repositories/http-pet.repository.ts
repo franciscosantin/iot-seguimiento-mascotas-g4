@@ -8,7 +8,7 @@ import type {
 } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toPet } from "@/lib/mappers";
-import type { PetRepository } from "./pet.repository";
+import type { PetRepository } from "@/lib/ports/repositories";
 
 export class HttpPetRepository implements PetRepository {
   async list({ page = 1, limit = 20 }: ListPetsParams = {}): Promise<Paginated<Pet>> {

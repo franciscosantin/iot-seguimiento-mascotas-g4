@@ -8,7 +8,7 @@ import {
   type UpdatePetInput,
 } from "@/lib/entities";
 import { fakeDevices, fakePets, fakeState } from "./fake-store";
-import type { PetRepository } from "./pet.repository";
+import type { PetRepository } from "@/lib/ports/repositories";
 
 function findOrThrow(petId: string): Pet {
   const pet = fakePets.find((candidate) => candidate.id === petId);

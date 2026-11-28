@@ -1,5 +1,5 @@
 import type { AuthSession, LoginInput, RegisterInput, User } from "@/lib/entities";
-import type { AuthRepository } from "@/lib/repositories/auth.repository";
+import type { AuthRepository } from "@/lib/ports/repositories";
 
 /** Authentication operations. The port is injected; no framework or infra imports. */
 export function createAuthUseCases(port: AuthRepository) {

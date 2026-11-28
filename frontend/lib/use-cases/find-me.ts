@@ -1,5 +1,5 @@
 import type { CommandStatus, FindMeCommand } from "@/lib/entities";
-import type { FindMeRepository } from "@/lib/repositories/find-me.repository";
+import type { FindMeRepository } from "@/lib/ports/repositories";
 
 /** Find-and-guide variant operations, independent of polling and UI state. */
 export function createFindMeUseCases(port: FindMeRepository) {

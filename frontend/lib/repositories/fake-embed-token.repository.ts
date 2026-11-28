@@ -1,5 +1,5 @@
 import type { EmbedToken } from "@/lib/entities";
-import type { EmbedTokenRepository } from "./embed-token.repository";
+import type { EmbedTokenRepository } from "@/lib/ports/repositories";
 
 /** In-memory adapter for tests. */
 export class FakeEmbedTokenRepository implements EmbedTokenRepository {

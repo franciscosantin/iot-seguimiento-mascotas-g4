@@ -6,7 +6,7 @@ import {
 import type { AuthSession, LoginInput, RegisterInput, User } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toAuthSession, toUser } from "@/lib/mappers";
-import type { AuthRepository } from "./auth.repository";
+import type { AuthRepository } from "@/lib/ports/repositories";
 
 export class HttpAuthRepository implements AuthRepository {
   async register(input: RegisterInput): Promise<AuthSession> {

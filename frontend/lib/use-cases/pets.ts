@@ -5,7 +5,7 @@ import type {
   Pet,
   UpdatePetInput,
 } from "@/lib/entities";
-import type { PetRepository } from "@/lib/repositories/pet.repository";
+import type { PetRepository } from "@/lib/ports/repositories";
 
 /** Pet management operations. Cache handling stays in the hooks. */
 export function createPetUseCases(port: PetRepository) {

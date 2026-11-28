@@ -7,7 +7,7 @@ import {
   type Pet,
 } from "@/lib/entities";
 import { fakeDevices, fakePets } from "./fake-store";
-import type { DeviceRepository } from "./device.repository";
+import type { DeviceRepository } from "@/lib/ports/repositories";
 
 let activeCode: PairingCode | null = null;
 let discoverableDeviceId: string | null = null;

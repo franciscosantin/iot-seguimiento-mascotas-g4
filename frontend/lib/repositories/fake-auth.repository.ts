@@ -1,5 +1,5 @@
 import type { AuthSession, User } from "@/lib/entities";
-import type { AuthRepository } from "./auth.repository";
+import type { AuthRepository } from "@/lib/ports/repositories";
 
 const user: User = {
   id: "fake-user",

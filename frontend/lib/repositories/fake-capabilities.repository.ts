@@ -1,5 +1,5 @@
 import type { Capabilities } from "@/lib/entities";
-import type { CapabilitiesRepository } from "./capabilities.repository";
+import type { CapabilitiesRepository } from "@/lib/ports/repositories";
 
 /** In-memory adapter for tests. */
 export class FakeCapabilitiesRepository implements CapabilitiesRepository {

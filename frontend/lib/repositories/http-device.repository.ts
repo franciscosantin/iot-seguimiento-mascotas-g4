@@ -7,7 +7,7 @@ import {
 import type { Device, ListDevicesParams, Paginated, PairingCode, Pet } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toDevice, toPairingCode, toPet } from "@/lib/mappers";
-import type { DeviceRepository } from "./device.repository";
+import type { DeviceRepository } from "@/lib/ports/repositories";
 
 export class HttpDeviceRepository implements DeviceRepository {
   async createCode(label?: string): Promise<PairingCode> {

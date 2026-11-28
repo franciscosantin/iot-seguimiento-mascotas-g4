@@ -2,7 +2,7 @@ import { commandStatusDtoSchema, findMeCommandDtoSchema } from "@/lib/dto";
 import type { CommandStatus, FindMeCommand } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toCommandStatus, toFindMeCommand } from "@/lib/mappers";
-import type { FindMeRepository } from "./find-me.repository";
+import type { FindMeRepository } from "@/lib/ports/repositories";
 
 export class HttpFindMeRepository implements FindMeRepository {
   async send(petId: string, durationS: number): Promise<FindMeCommand> {

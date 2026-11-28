@@ -1,5 +1,5 @@
 import { AppError, type CommandStatus, type FindMeCommand } from "@/lib/entities";
-import type { FindMeRepository } from "./find-me.repository";
+import type { FindMeRepository } from "@/lib/ports/repositories";
 
 let nextId = 1;
 const commands = new Map<string, FindMeCommand>();

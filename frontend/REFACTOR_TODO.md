@@ -61,7 +61,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - Duplicated switch (`lib/container.ts:21`, `lib/map-adapter.ts:14`); `start:fake` cannot switch an already-built bundle (`.env.example:7-8`); `fake-find-me.repository.ts:15` emits `fake-device-<petId>` while `fake-store.ts:20` uses `fake-device-1`.
   - Verify: one switch, working scripts, consistent fixture IDs.
 
-- [ ] **13. Consolidate ports and duplicated types.**
+- [x] **13. Consolidate ports and duplicated types.**
   - Ports split between `lib/repositories/*.repository.ts` and `lib/ports/`; `DeviceListDto` local to `http-device.repository.ts:10-13`; `TokenType`/`Species` duplicated in `entities.ts:3-4` and `dto.ts:3-4`.
   - Verify: one location per concept.
 

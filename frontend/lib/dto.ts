@@ -1,14 +1,12 @@
 import { z } from "zod";
+import type { Species, TokenType } from "./entities";
 
 /** Wire types for /api/v1. These mirror the backend contract and never leave the data layer. */
 
 const dateTime = z.iso.datetime({ offset: true });
 
-export const tokenTypeSchema = z.literal("Bearer");
-export type TokenType = z.infer<typeof tokenTypeSchema>;
-
-export const speciesSchema = z.enum(["dog", "cat", "other"]);
-export type Species = z.infer<typeof speciesSchema>;
+export const tokenTypeSchema: z.ZodType<TokenType> = z.literal("Bearer");
+export const speciesSchema: z.ZodType<Species> = z.enum(["dog", "cat", "other"]);
 
 export interface RegisterRequestDto {
   email: string;
