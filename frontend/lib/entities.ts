@@ -77,6 +77,7 @@ export interface CommandStatus {
   status: "pending" | "acked" | "failed" | "expired";
   detail: string | null;
   updatedAt: Date;
+  expiresAt?: Date;
 }
 
 export interface Paginated<T> {

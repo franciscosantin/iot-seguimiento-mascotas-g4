@@ -1,8 +1,8 @@
 "use client";
 
 import { Field, Form, Formik } from "formik";
-import { useState } from "react";
-import { errorMessage } from "@/lib/error-message";
+import { useEffect, useState } from "react";
+import { commandDetailMessage, errorMessage } from "@/lib/error-message";
 import type { CommandStatus, FindMeCommand } from "@/lib/entities";
 import { useCapabilities, useCommandStatus, useFindMe } from "@/lib/hooks/use-find-me";
 import {
@@ -18,26 +18,53 @@ const alertClassName =
   "mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300";
 const durations = [0, 5, 10, 15, 30, 60];
 
-function statusMessage(status: CommandStatus["status"] | undefined): string {
+function statusMessage(
+  status: CommandStatus["status"] | undefined,
+  detail: string | null | undefined,
+  expired: boolean,
+): string {
+  if (status === "pending" && expired) {
+    return "El comando expiró antes de ser confirmado.";
+  }
+
+  let message: string;
   switch (status) {
     case "pending":
-      return "Comando enviado. Esperando confirmación del collar…";
+      message = "Comando enviado. Esperando confirmación del collar…";
+      break;
     case "acked":
-      return "El collar confirmó el comando.";
+      message = "El collar confirmó el comando.";
+      break;
     case "failed":
-      return "El collar no confirmó el comando. Volvé a intentarlo.";
+      message = "El collar no confirmó el comando. Volvé a intentarlo.";
+      break;
     case "expired":
-      return "El comando expiró antes de ser confirmado.";
+      message = "El comando expiró antes de ser confirmado.";
+      break;
     default:
       return "";
   }
+
+  const mappedDetail = commandDetailMessage(detail);
+  return mappedDetail ? `${message} ${mappedDetail}` : message;
 }
 
 export function FindMePanel({ petId, deviceId }: { petId: string; deviceId: string | null }) {
   const capabilities = useCapabilities();
   const findMe = useFindMe(petId);
   const [command, setCommand] = useState<FindMeCommand | null>(null);
+  const [expired, setExpired] = useState(false);
   const status = useCommandStatus(petId, command?.commandId);
+  const expiresAtMs = (status.data?.expiresAt ?? command?.expiresAt)?.getTime() ?? null;
+
+  useEffect(() => {
+    if (expiresAtMs === null) return;
+    const timeout = setTimeout(
+      () => setExpired(true),
+      Math.max(0, expiresAtMs - Date.now()),
+    );
+    return () => clearTimeout(timeout);
+  }, [expiresAtMs]);
 
   if (capabilities.isLoading) {
     return (
@@ -88,6 +115,7 @@ export function FindMePanel({ petId, deviceId }: { petId: string; deviceId: stri
             onSubmit={async (values) => {
               try {
                 const created = await findMe.mutateAsync(Number(values.durationS));
+                setExpired(false);
                 setCommand(created);
               } catch {
                 // The mutation error is rendered below.
@@ -137,7 +165,7 @@ export function FindMePanel({ petId, deviceId }: { petId: string; deviceId: stri
 
           {command ? (
             <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-              {statusMessage(status.data?.status ?? command.status)}
+              {statusMessage(status.data?.status ?? command.status, status.data?.detail, expired)}
             </p>
           ) : null}
         </>

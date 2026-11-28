@@ -119,6 +119,7 @@ export function toCommandStatus(dto: CommandStatusDto): CommandStatus {
     status: dto.status,
     detail: dto.detail,
     updatedAt: toDate(dto.updatedAt),
+    expiresAt: dto.expiresAt ? toDate(dto.expiresAt) : undefined,
   };
 }
 

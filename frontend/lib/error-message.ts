@@ -29,3 +29,16 @@ export function errorMessage(error: unknown): string {
   }
   return messages.unexpected;
 }
+
+const commandDetailMessages: Record<string, string> = {
+  no_response: "El collar no respondió a tiempo.",
+  busy: "El collar estaba ocupado. Volvé a intentarlo.",
+  unsupported: "Este collar no admite esa duración.",
+  invalid_param: "La duración solicitada no es válida.",
+};
+
+/** Backend detail codes become user copy; unknown values are not shown raw. */
+export function commandDetailMessage(detail: string | null | undefined): string | null {
+  if (!detail) return null;
+  return commandDetailMessages[detail] ?? null;
+}

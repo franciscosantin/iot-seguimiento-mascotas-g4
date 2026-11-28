@@ -2,10 +2,17 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CommandStatus } from "@/lib/entities";
+import {
+  findMeRetryDelay,
+  isTransientFindMeError,
+  shouldKeepPolling,
+} from "@/lib/find-me-status";
 import { useUseCases } from "@/lib/use-cases-context";
 
 const commandKey = (petId: string, commandId: string) =>
   ["pets", petId, "commands", commandId] as const;
+const MAX_TRANSIENT_RETRIES = 3;
+const POLL_INTERVAL_MS = 2000;
 
 export function useCapabilities() {
   const { capabilities } = useUseCases();
@@ -30,6 +37,7 @@ export function useFindMe(petId: string) {
         status: command.status,
         detail: null,
         updatedAt: command.createdAt,
+        expiresAt: command.expiresAt,
       };
       queryClient.setQueryData(commandKey(petId, command.commandId), pending);
     },
@@ -38,11 +46,20 @@ export function useFindMe(petId: string) {
 
 export function useCommandStatus(petId: string, commandId: string | undefined) {
   const { findMe } = useUseCases();
+  const queryClient = useQueryClient();
+  const id = commandId ?? "";
+
   return useQuery({
-    queryKey: commandKey(petId, commandId ?? ""),
-    queryFn: () => findMe.status(petId, commandId as string),
+    queryKey: commandKey(petId, id),
+    queryFn: async () => {
+      const status = await findMe.status(petId, id);
+      const previous = queryClient.getQueryData<CommandStatus>(commandKey(petId, id));
+      return { ...status, expiresAt: status.expiresAt ?? previous?.expiresAt };
+    },
     enabled: Boolean(commandId),
-    retry: false,
-    refetchInterval: (query) => (query.state.data?.status === "pending" ? 2000 : false),
+    retry: (failureCount, error) =>
+      failureCount < MAX_TRANSIENT_RETRIES && isTransientFindMeError(error),
+    retryDelay: findMeRetryDelay,
+    refetchInterval: (query) => (shouldKeepPolling(query.state.data) ? POLL_INTERVAL_MS : false),
   });
 }

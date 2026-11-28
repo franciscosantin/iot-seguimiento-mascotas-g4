@@ -106,6 +106,7 @@ export const commandStatusDtoSchema = z.object({
   status: z.enum(["pending", "acked", "failed", "expired"]),
   detail: z.string().nullable(),
   updatedAt: dateTime,
+  expiresAt: dateTime.nullish(),
 });
 export type CommandStatusDto = z.infer<typeof commandStatusDtoSchema>;
 

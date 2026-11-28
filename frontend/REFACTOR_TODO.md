@@ -39,7 +39,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - `docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md:157,281` says only that variable should change; this app reads `BACKEND_URL` (`.env.example:2`). Add compatibility/alias and document it.
   - Verify: changing only `NEXT_PUBLIC_API_URL` targets another group's backend.
 
-- [ ] **8. Make FindMe polling resilient.**
+- [x] **8. Make FindMe polling resilient.**
   - `lib/hooks/use-find-me.ts:37-44`: `retry: false`, no backoff on 429/502/503, no stop at `expiresAt`; `find-me-panel.tsx:29` shows raw `detail`. Add backoff/terminal handling and map `detail` values.
   - Verify: a transient upstream error does not freeze the progress UI; terminal states stop polling.
 
