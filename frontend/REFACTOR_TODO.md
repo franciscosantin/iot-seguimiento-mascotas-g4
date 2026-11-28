@@ -35,7 +35,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - `lib/http-client.ts:46` casts `payload as TDto`; `lib/mappers.ts:29-35` calls `new Date(value)`. Add Zod parsing for response bodies before mapping.
   - Verify: malformed date/shape from a foreign backend produces a visible error, not `Invalid Date`.
 
-- [ ] **7. Support `NEXT_PUBLIC_API_URL` as specified.**
+- [x] **7. Support `NEXT_PUBLIC_API_URL` as specified.**
   - `docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md:157,281` says only that variable should change; this app reads `BACKEND_URL` (`.env.example:2`). Add compatibility/alias and document it.
   - Verify: changing only `NEXT_PUBLIC_API_URL` targets another group's backend.
 
@@ -75,7 +75,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
 
 ## Already correct — do not regress
 
-- httpOnly-cookie session; no JWT in browser JS; BFF owns `BACKEND_URL` and `fetch`.
+- httpOnly-cookie session; no JWT in browser JS; BFF owns the backend URL (`NEXT_PUBLIC_API_URL` per spec, `BACKEND_URL` fallback) and `fetch`.
 - App-owned entities and DTOs with pure mappers; repository ports with real/fake adapters.
 - Capabilities `404 → variants: []` gating; FindMe hidden when absent.
 - Ovenbird SDK confined to one adapter; no direct Ovenbird REST from the browser.

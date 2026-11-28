@@ -10,9 +10,9 @@ export interface BackendRequest {
 
 /** Server-only bridge to the NestJS backend. Never called from browser code. */
 export async function forwardToBackend(request: BackendRequest): Promise<Response> {
-  const baseUrl = process.env.BACKEND_URL;
+  const baseUrl = process.env.NEXT_PUBLIC_API_URL || process.env.BACKEND_URL;
   if (!baseUrl) {
-    throw new Error("BACKEND_URL is not configured");
+    throw new Error("NEXT_PUBLIC_API_URL (or BACKEND_URL) is not configured");
   }
 
   const normalizedPath = request.path.replace(/^\/+/, "");
