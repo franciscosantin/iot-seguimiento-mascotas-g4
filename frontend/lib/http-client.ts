@@ -1,3 +1,5 @@
+import { z } from "zod";
+import { AppError } from "./entities";
 import { toAppError } from "./mappers";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -10,8 +12,21 @@ interface ApiRequest {
 
 const API_BASE_PATH = "/api/v1";
 
+function parseResponse<TSchema extends z.ZodTypeAny>(
+  schema: TSchema,
+  payload: unknown,
+): z.infer<TSchema> {
+  const result = schema.safeParse(payload);
+  if (!result.success) throw new AppError("invalid-response");
+  return result.data;
+}
+
 /** Browser-side client. Talks only to our same-origin BFF; the JWT stays in a cookie. */
-export async function apiFetch<TDto>(path: string, request: ApiRequest = {}): Promise<TDto> {
+export async function apiFetch<TSchema extends z.ZodTypeAny>(
+  path: string,
+  schema: TSchema,
+  request: ApiRequest = {},
+): Promise<z.infer<TSchema>> {
   const url = `${API_BASE_PATH}${path.startsWith("/") ? path : `/${path}`}`;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -26,7 +41,7 @@ export async function apiFetch<TDto>(path: string, request: ApiRequest = {}): Pr
   });
 
   if (response.status === 204) {
-    return undefined as TDto;
+    return parseResponse(schema, undefined);
   }
 
   const text = await response.text();
@@ -43,5 +58,5 @@ export async function apiFetch<TDto>(path: string, request: ApiRequest = {}): Pr
     throw toAppError(payload, response.status);
   }
 
-  return payload as TDto;
+  return parseResponse(schema, payload);
 }

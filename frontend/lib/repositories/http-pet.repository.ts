@@ -1,4 +1,4 @@
-import type { PaginatedDto, PetDto } from "@/lib/dto";
+import { emptyResponseSchema, petDtoSchema, petListDtoSchema } from "@/lib/dto";
 import type {
   CreatePetInput,
   ListPetsParams,
@@ -12,23 +12,23 @@ import type { PetRepository } from "./pet.repository";
 
 export class HttpPetRepository implements PetRepository {
   async list({ page = 1, limit = 20 }: ListPetsParams = {}): Promise<Paginated<Pet>> {
-    const dto = await apiFetch<PaginatedDto<PetDto>>(`/pets?page=${page}&limit=${limit}`);
+    const dto = await apiFetch(`/pets?page=${page}&limit=${limit}`, petListDtoSchema);
     const meta = dto.meta ?? { page, limit, total: dto.data.length };
     return { data: dto.data.map(toPet), meta };
   }
 
   async get(petId: string): Promise<Pet> {
-    const dto = await apiFetch<PetDto>(`/pets/${encodeURIComponent(petId)}`);
+    const dto = await apiFetch(`/pets/${encodeURIComponent(petId)}`, petDtoSchema);
     return toPet(dto);
   }
 
   async create(input: CreatePetInput): Promise<Pet> {
-    const dto = await apiFetch<PetDto>("/pets", { method: "POST", body: input });
+    const dto = await apiFetch("/pets", petDtoSchema, { method: "POST", body: input });
     return toPet(dto);
   }
 
   async update(petId: string, input: UpdatePetInput): Promise<Pet> {
-    const dto = await apiFetch<PetDto>(`/pets/${encodeURIComponent(petId)}`, {
+    const dto = await apiFetch(`/pets/${encodeURIComponent(petId)}`, petDtoSchema, {
       method: "PATCH",
       body: input,
     });
@@ -36,6 +36,8 @@ export class HttpPetRepository implements PetRepository {
   }
 
   async remove(petId: string): Promise<void> {
-    await apiFetch<void>(`/pets/${encodeURIComponent(petId)}`, { method: "DELETE" });
+    await apiFetch(`/pets/${encodeURIComponent(petId)}`, emptyResponseSchema, {
+      method: "DELETE",
+    });
   }
 }

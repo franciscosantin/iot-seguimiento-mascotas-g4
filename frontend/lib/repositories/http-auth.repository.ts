@@ -1,4 +1,8 @@
-import type { SessionDto, UserDto } from "@/lib/dto";
+import {
+  emptyResponseSchema,
+  sessionDtoSchema,
+  userDtoSchema,
+} from "@/lib/dto";
 import type { AuthSession, LoginInput, RegisterInput, User } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toAuthSession, toUser } from "@/lib/mappers";
@@ -6,7 +10,7 @@ import type { AuthRepository } from "./auth.repository";
 
 export class HttpAuthRepository implements AuthRepository {
   async register(input: RegisterInput): Promise<AuthSession> {
-    const dto = await apiFetch<SessionDto>("/auth/register", {
+    const dto = await apiFetch("/auth/register", sessionDtoSchema, {
       method: "POST",
       body: input,
     });
@@ -14,7 +18,7 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async login(input: LoginInput): Promise<AuthSession> {
-    const dto = await apiFetch<SessionDto>("/auth/login", {
+    const dto = await apiFetch("/auth/login", sessionDtoSchema, {
       method: "POST",
       body: input,
     });
@@ -22,11 +26,11 @@ export class HttpAuthRepository implements AuthRepository {
   }
 
   async me(): Promise<User> {
-    const dto = await apiFetch<UserDto>("/auth/me");
+    const dto = await apiFetch("/auth/me", userDtoSchema);
     return toUser(dto);
   }
 
   async logout(): Promise<void> {
-    await apiFetch<void>("/auth/logout", { method: "POST" });
+    await apiFetch("/auth/logout", emptyResponseSchema, { method: "POST" });
   }
 }

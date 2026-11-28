@@ -15,6 +15,7 @@ const messages: Record<AppErrorKind, string> = {
   "invalid-credentials": "El correo o la contraseña son incorrectos.",
   "email-already-registered": "Ese correo ya está registrado.",
   "invalid-input": "Revisá los datos ingresados e intentá nuevamente.",
+  "invalid-response": "La respuesta del servidor no tenía el formato esperado.",
   conflict: "No se pudo completar la acción. Volvé a intentarlo.",
   "no-linked-devices": "Vinculá un collar para usar esta función.",
   "rate-limited": "Hiciste muchos intentos seguidos. Esperá un momento y volvé a probar.",

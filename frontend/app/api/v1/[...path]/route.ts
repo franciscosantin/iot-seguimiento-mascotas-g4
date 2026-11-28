@@ -1,4 +1,4 @@
-import type { AuthTokenDto, SessionDto } from "@/lib/dto";
+import { authTokenDtoSchema, type AuthTokenDto, type SessionDto } from "@/lib/dto";
 import { toSessionDto } from "@/lib/mappers";
 import {
   forwardToBackend,
@@ -66,20 +66,20 @@ async function handle(
 
     let authToken: AuthTokenDto;
     try {
-      authToken = (await backendResponse.json()) as AuthTokenDto;
+      const parsed = authTokenDtoSchema.safeParse(await backendResponse.json());
+      if (!parsed.success) {
+        return problemResponse(
+          "INVALID_AUTH_RESPONSE",
+          "Invalid auth response",
+          "The backend did not return a valid token.",
+        );
+      }
+      authToken = parsed.data;
     } catch {
       return problemResponse(
         "INVALID_AUTH_RESPONSE",
         "Invalid auth response",
         "The backend returned a response that could not be read.",
-      );
-    }
-
-    if (typeof authToken.accessToken !== "string" || typeof authToken.expiresIn !== "number") {
-      return problemResponse(
-        "INVALID_AUTH_RESPONSE",
-        "Invalid auth response",
-        "The backend did not return a valid token.",
       );
     }
 

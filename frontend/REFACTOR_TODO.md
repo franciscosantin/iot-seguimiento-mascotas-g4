@@ -31,7 +31,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - `lib/hooks/use-pets.ts:13-18` calls `list()` with no args; `app/dashboard/pets/page.tsx:29` ignores `meta`. Add page/limit state and controls.
   - Verify: pets beyond the first 20 are reachable.
 
-- [ ] **6. Validate wire DTOs at the boundary.**
+- [x] **6. Validate wire DTOs at the boundary.**
   - `lib/http-client.ts:46` casts `payload as TDto`; `lib/mappers.ts:29-35` calls `new Date(value)`. Add Zod parsing for response bodies before mapping.
   - Verify: malformed date/shape from a foreign backend produces a visible error, not `Invalid Date`.
 

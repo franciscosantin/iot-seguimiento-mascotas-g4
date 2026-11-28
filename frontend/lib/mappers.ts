@@ -1,17 +1,17 @@
 /** The only place where wire data is translated into app data. Pure functions. */
 
-import type {
-  AuthTokenDto,
-  CapabilitiesDto,
-  CommandStatusDto,
-  DeviceDto,
-  EmbedTokenDto,
-  FindMeCommandDto,
-  PairingCodeDto,
-  PetDto,
-  ProblemDto,
-  SessionDto,
-  UserDto,
+import {
+  problemDtoSchema,
+  type AuthTokenDto,
+  type CapabilitiesDto,
+  type CommandStatusDto,
+  type DeviceDto,
+  type EmbedTokenDto,
+  type FindMeCommandDto,
+  type PairingCodeDto,
+  type PetDto,
+  type SessionDto,
+  type UserDto,
 } from "./dto";
 import { parseCalendarDate } from "./calendar-date";
 import {
@@ -38,7 +38,7 @@ function toDateOrNull(value: string | null | undefined): Date | null {
 
 function toBirthDateOrNull(value: string | null | undefined): Date | null {
   if (value == null) return null;
-  return parseCalendarDate(value) ?? new Date(value);
+  return parseCalendarDate(value);
 }
 
 export function toSessionDto(dto: AuthTokenDto): SessionDto {
@@ -122,16 +122,6 @@ export function toCommandStatus(dto: CommandStatusDto): CommandStatus {
   };
 }
 
-function isProblemDto(payload: unknown): payload is ProblemDto {
-  return (
-    typeof payload === "object" &&
-    payload !== null &&
-    "code" in payload &&
-    "title" in payload &&
-    "status" in payload
-  );
-}
-
 const errorKindByCode: Record<string, AppErrorKind> = {
   INVALID_CREDENTIALS: "invalid-credentials",
   EMAIL_ALREADY_EXISTS: "email-already-registered",
@@ -161,9 +151,9 @@ function errorKindFromStatus(status: number): AppErrorKind {
 
 /** Translates an RFC 9457 body into an app-owned kind; nothing wire-specific escapes. */
 export function toAppError(payload: unknown, status: number): AppError {
-  const problem = isProblemDto(payload) ? payload : null;
+  const problem = problemDtoSchema.safeParse(payload);
   const kind =
-    (problem?.code ? errorKindByCode[problem.code] : undefined) ??
-    errorKindFromStatus(problem?.status ?? status);
+    (problem.success && problem.data.code ? errorKindByCode[problem.data.code] : undefined) ??
+    errorKindFromStatus(problem.success ? problem.data.status : status);
   return new AppError(kind);
 }

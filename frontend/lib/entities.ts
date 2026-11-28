@@ -136,6 +136,7 @@ export type AppErrorKind =
   | "invalid-credentials"
   | "email-already-registered"
   | "invalid-input"
+  | "invalid-response"
   | "conflict"
   | "no-linked-devices"
   | "rate-limited"

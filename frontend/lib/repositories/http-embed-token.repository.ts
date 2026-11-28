@@ -1,4 +1,4 @@
-import type { EmbedTokenDto } from "@/lib/dto";
+import { embedTokenDtoSchema } from "@/lib/dto";
 import type { EmbedToken } from "@/lib/entities";
 import { apiFetch } from "@/lib/http-client";
 import { toEmbedToken } from "@/lib/mappers";
@@ -6,7 +6,7 @@ import type { EmbedTokenRepository } from "./embed-token.repository";
 
 export class HttpEmbedTokenRepository implements EmbedTokenRepository {
   async get(): Promise<EmbedToken> {
-    const dto = await apiFetch<EmbedTokenDto>("/embed-token", { method: "POST" });
+    const dto = await apiFetch("/embed-token", embedTokenDtoSchema, { method: "POST" });
     return toEmbedToken(dto);
   }
 }

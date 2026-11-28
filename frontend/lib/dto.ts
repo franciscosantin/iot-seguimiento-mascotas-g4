@@ -1,7 +1,14 @@
+import { z } from "zod";
+
 /** Wire types for /api/v1. These mirror the backend contract and never leave the data layer. */
 
-export type TokenType = "Bearer";
-export type Species = "dog" | "cat" | "other";
+const dateTime = z.iso.datetime({ offset: true });
+
+export const tokenTypeSchema = z.literal("Bearer");
+export type TokenType = z.infer<typeof tokenTypeSchema>;
+
+export const speciesSchema = z.enum(["dog", "cat", "other"]);
+export type Species = z.infer<typeof speciesSchema>;
 
 export interface RegisterRequestDto {
   email: string;
@@ -15,93 +22,119 @@ export interface LoginRequestDto {
   password: string;
 }
 
-export interface AuthTokenDto {
-  accessToken: string;
-  tokenType: TokenType;
-  expiresIn: number;
-  refreshToken?: string;
-  user?: UserDto;
-}
+export const userDtoSchema = z.object({
+  id: z.string(),
+  email: z.email(),
+  name: z.string(),
+  phone: z.string().nullish(),
+});
+export type UserDto = z.infer<typeof userDtoSchema>;
+
+export const authTokenDtoSchema = z.object({
+  accessToken: z.string(),
+  tokenType: tokenTypeSchema,
+  expiresIn: z.number().int().nonnegative(),
+  refreshToken: z.string().optional(),
+  user: userDtoSchema.optional(),
+});
+export type AuthTokenDto = z.infer<typeof authTokenDtoSchema>;
 
 /** Browser-safe auth response. The JWT stays in an httpOnly cookie. */
-export interface SessionDto {
-  tokenType: TokenType;
-  expiresIn: number;
-  user?: UserDto;
-}
+export const sessionDtoSchema = z.object({
+  tokenType: tokenTypeSchema,
+  expiresIn: z.number().int().nonnegative(),
+  user: userDtoSchema.nullish(),
+});
+export type SessionDto = z.infer<typeof sessionDtoSchema>;
 
-export interface UserDto {
-  id: string;
-  email: string;
-  name: string;
-  phone?: string | null;
-}
+export const petDtoSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  species: speciesSchema,
+  breed: z.string().nullish(),
+  birthDate: z.iso.date().nullish(),
+  photoUrl: z.string().nullish(),
+  deviceId: z.string().nullable(),
+  createdAt: dateTime,
+  updatedAt: dateTime,
+});
+export type PetDto = z.infer<typeof petDtoSchema>;
 
-export interface PetDto {
-  id: string;
-  name: string;
-  species: Species;
-  breed?: string | null;
-  birthDate?: string | null;
-  photoUrl?: string | null;
-  deviceId: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
+export const deviceDtoSchema = z.object({
+  deviceId: z.string(),
+  name: z.string(),
+  productId: z.string(),
+  online: z.boolean(),
+  lastSeenAt: dateTime.nullable(),
+  petId: z.string().nullable(),
+});
+export type DeviceDto = z.infer<typeof deviceDtoSchema>;
 
-export interface DeviceDto {
-  deviceId: string;
-  name: string;
-  productId: string;
-  online: boolean;
-  lastSeenAt: string | null;
-  petId: string | null;
-}
+export const capabilitiesDtoSchema = z.object({
+  apiVersion: z.string(),
+  variants: z.array(z.string()),
+});
+export type CapabilitiesDto = z.infer<typeof capabilitiesDtoSchema>;
 
-export interface CapabilitiesDto {
-  apiVersion: string;
-  variants: string[];
-}
+export const embedTokenDtoSchema = z.object({
+  token: z.string(),
+  expiresAt: dateTime,
+});
+export type EmbedTokenDto = z.infer<typeof embedTokenDtoSchema>;
 
-export interface EmbedTokenDto {
-  token: string;
-  expiresAt: string;
-}
+export const pairingCodeDtoSchema = z.object({
+  code: z.string(),
+  expiresAt: dateTime,
+});
+export type PairingCodeDto = z.infer<typeof pairingCodeDtoSchema>;
 
-export interface PairingCodeDto {
-  code: string;
-  expiresAt: string;
-}
+export const findMeCommandDtoSchema = z.object({
+  commandId: z.string(),
+  petId: z.string(),
+  deviceId: z.string(),
+  durationS: z.number().int().min(0).max(60),
+  status: z.enum(["pending", "acked"]),
+  createdAt: dateTime,
+  expiresAt: dateTime,
+});
+export type FindMeCommandDto = z.infer<typeof findMeCommandDtoSchema>;
 
-export interface FindMeCommandDto {
-  commandId: string;
-  petId: string;
-  deviceId: string;
-  durationS: number;
-  status: "pending" | "acked";
-  createdAt: string;
-  expiresAt: string;
-}
+export const commandStatusDtoSchema = z.object({
+  commandId: z.string(),
+  petId: z.string(),
+  deviceId: z.string(),
+  status: z.enum(["pending", "acked", "failed", "expired"]),
+  detail: z.string().nullable(),
+  updatedAt: dateTime,
+});
+export type CommandStatusDto = z.infer<typeof commandStatusDtoSchema>;
 
-export interface CommandStatusDto {
-  commandId: string;
-  petId: string;
-  deviceId: string;
-  status: "pending" | "acked" | "failed" | "expired";
-  detail: string | null;
-  updatedAt: string;
-}
+export const problemDtoSchema = z.object({
+  type: z.string(),
+  title: z.string(),
+  status: z.number().int(),
+  detail: z.string(),
+  code: z.string(),
+  errors: z.array(z.object({ field: z.string(), message: z.string() })).optional(),
+});
+export type ProblemDto = z.infer<typeof problemDtoSchema>;
 
-export interface ProblemDto {
-  type: string;
-  title: string;
-  status: number;
-  detail: string;
-  code: string;
-  errors?: Array<{ field: string; message: string }>;
-}
+export const paginationMetaSchema = z.object({
+  page: z.number().int().min(1),
+  limit: z.number().int().min(1),
+  total: z.number().int().min(0),
+});
 
-export interface PaginatedDto<T> {
-  data: T[];
-  meta: { page: number; limit: number; total: number };
-}
+const paginatedDtoSchema = <T extends z.ZodTypeAny>(item: T) =>
+  z.object({ data: z.array(item), meta: paginationMetaSchema.optional() });
+
+export const petListDtoSchema = paginatedDtoSchema(petDtoSchema);
+export type PetListDto = z.infer<typeof petListDtoSchema>;
+
+export const deviceListDtoSchema = paginatedDtoSchema(deviceDtoSchema);
+export type DeviceListDto = z.infer<typeof deviceListDtoSchema>;
+
+export type PaginatedDto<T> = { data: T[]; meta?: z.infer<typeof paginationMetaSchema> };
+
+/** Void endpoints (204) still go through the same parser. */
+export const emptyResponseSchema = z.undefined();
