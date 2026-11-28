@@ -43,7 +43,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - `lib/hooks/use-find-me.ts:37-44`: `retry: false`, no backoff on 429/502/503, no stop at `expiresAt`; `find-me-panel.tsx:29` shows raw `detail`. Add backoff/terminal handling and map `detail` values.
   - Verify: a transient upstream error does not freeze the progress UI; terminal states stop polling.
 
-- [ ] **9. Show map token errors.**
+- [x] **9. Show map token errors.**
   - `map-panel.tsx:63` can reject (401, `NO_LINKED_DEVICES`, BFF 502) but `:105-107` has no fallback. Add visible error + retry around `TelemetryProvider`.
   - Verify: token failure renders a retry, not a blank map.
 

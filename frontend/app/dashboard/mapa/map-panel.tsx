@@ -66,7 +66,7 @@ export function MapPanel() {
     pets.fetchNextPage,
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const getToken = useEmbedToken();
+  const { getToken, error: tokenError, attempt, retry: retryToken } = useEmbedToken();
 
   if (pets.isLoading) {
     return (
@@ -117,9 +117,30 @@ export function MapPanel() {
         )
       ) : (
         <>
-          <TelemetryProvider getToken={getToken}>
-            <MapContent pets={linked} selectedId={selectedId} onSelect={setSelectedId} />
-          </TelemetryProvider>
+          {tokenError ? (
+            <div
+              role="alert"
+              className="mt-8 rounded-xl border border-red-200 bg-red-50 p-6 dark:border-red-900/50 dark:bg-red-950/40"
+            >
+              <p className="text-sm font-medium text-red-700 dark:text-red-300">
+                No se pudo cargar el mapa.
+              </p>
+              <p className="mt-1 text-sm text-red-700 dark:text-red-300">
+                {errorMessage(tokenError)}
+              </p>
+              <button
+                type="button"
+                onClick={retryToken}
+                className="mt-4 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 transition-colors hover:bg-red-100 dark:border-red-800 dark:text-red-300 dark:hover:bg-red-900/40"
+              >
+                Reintentar
+              </button>
+            </div>
+          ) : (
+            <TelemetryProvider key={attempt} getToken={getToken}>
+              <MapContent pets={linked} selectedId={selectedId} onSelect={setSelectedId} />
+            </TelemetryProvider>
+          )}
           <p
             aria-live="polite"
             className="mt-3 text-center text-sm text-zinc-600 dark:text-zinc-400"
