@@ -1,26 +1,26 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { authRepository } from "@/lib/container";
 import type { LoginInput, RegisterInput } from "@/lib/entities";
-import { createAuthUseCases } from "@/lib/use-cases/auth";
+import { useUseCases } from "@/lib/use-cases-context";
 
-const authUseCases = createAuthUseCases(authRepository);
 const ME_QUERY_KEY = ["auth", "me"] as const;
 
 export function useMe() {
+  const { auth } = useUseCases();
   return useQuery({
     queryKey: ME_QUERY_KEY,
-    queryFn: () => authUseCases.me(),
+    queryFn: () => auth.me(),
     retry: false,
   });
 }
 
 export function useLogin() {
+  const { auth } = useUseCases();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: LoginInput) => authUseCases.login(input),
+    mutationFn: (input: LoginInput) => auth.login(input),
     onSuccess: (session) => {
       queryClient.removeQueries();
       if (session.user) {
@@ -31,10 +31,11 @@ export function useLogin() {
 }
 
 export function useRegister() {
+  const { auth } = useUseCases();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: RegisterInput) => authUseCases.register(input),
+    mutationFn: (input: RegisterInput) => auth.register(input),
     onSuccess: (session) => {
       queryClient.removeQueries();
       if (session.user) {
@@ -45,10 +46,11 @@ export function useRegister() {
 }
 
 export function useLogout() {
+  const { auth } = useUseCases();
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () => authUseCases.logout(),
+    mutationFn: () => auth.logout(),
     onSuccess: () => {
       queryClient.removeQueries();
     },

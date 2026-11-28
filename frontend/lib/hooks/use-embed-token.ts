@@ -1,12 +1,10 @@
 "use client";
 
 import { useCallback } from "react";
-import { embedTokenRepository } from "@/lib/container";
-import { createEmbedTokenUseCases } from "@/lib/use-cases/embed-token";
-
-const embedTokenUseCases = createEmbedTokenUseCases(embedTokenRepository);
+import { useUseCases } from "@/lib/use-cases-context";
 
 /** Stable getter for @ovenbird/react; the token fetch stays behind the use case. */
 export function useEmbedToken() {
-  return useCallback(async () => (await embedTokenUseCases.get()).token, []);
+  const { embedToken } = useUseCases();
+  return useCallback(async () => (await embedToken.get()).token, [embedToken]);
 }

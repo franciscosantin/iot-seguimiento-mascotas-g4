@@ -16,7 +16,7 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
   - Hooks call use cases instead of calling repositories directly.
   - Verify: `lib/use-cases/**` imports only `lib/entities` and repository port types.
 
-- [ ] **3. Replace the service locator with injection.**
+- [x] **3. Replace the service locator with injection.**
   - Keep `lib/container.ts` as the single composition root that builds use cases with adapters; expose them through a React context provider in `app/providers.tsx`; hooks read from that context.
   - Verify: no `lib/container` import under `app/**` or `lib/hooks/**`; a use case can be constructed with fake ports in isolation.
 
