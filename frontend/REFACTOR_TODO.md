@@ -6,10 +6,10 @@ Source: architecture/requirements review. Each numbered item is meant to be **on
 
 ## P0 — Dependency flow / DIP
 
-- [ ] **1. App-owned error kinds; remove backend vocabulary from UI.**
-  - Add a framework-free app error type (e.g. `UNAUTHORIZED`, `NOT_FOUND`, `CONFLICT`, `INVALID_INPUT`, `UPSTREAM_UNAVAILABLE`, `UNEXPECTED`) and translate RFC 9457 `status`/`code` to it in the data layer (`lib/http-client.ts`, `lib/mappers.ts`).
-  - Update `lib/auth-error.ts`, `lib/find-me-error.ts`, `lib/error-message.ts`, `app/dashboard/layout.tsx`, `app/dashboard/pets/[petId]/pairing-panel.tsx`.
-  - Verify: no `ApiError`, `.status`, or backend code string under `app/**`; 401 redirect and copy still work.
+- [x] **1. App-owned error kinds; remove backend vocabulary from UI.**
+  - `AppError` with semantic kinds lives in `lib/entities.ts`; RFC 9457 `status`/`code` are translated once in `lib/mappers.ts` (`toAppError`), called by `lib/http-client.ts`.
+  - All user-facing copy is centralized in `lib/error-message.ts`; the old `auth-error.ts`/`find-me-error.ts` helpers were folded into it. Fake repositories now throw `AppError` directly, and the BFF keeps its problem machinery server-only.
+  - Verify: no `ApiError`, HTTP status or backend code string in the UI screens; 401 redirect and copy still work.
 
 - [ ] **2. Add real use cases to the Business Logic layer.**
   - Plain functions/classes in `lib/use-cases/` that receive repository ports as arguments (auth, pets, devices, capabilities, find-me, embed-token). No React, Next.js, DTOs, `fetch` or SDK imports.

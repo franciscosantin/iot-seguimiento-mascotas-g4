@@ -84,28 +84,33 @@ export interface Paginated<T> {
   meta: { page: number; limit: number; total: number };
 }
 
-export interface ApiErrorDetails {
-  status: number;
-  code: string;
-  title: string;
-  detail: string;
-  errors?: Array<{ field: string; message: string }>;
-}
+/** Semantic error kinds. HTTP statuses and backend codes stop at the data layer. */
+export type AppErrorKind =
+  | "unauthorized"
+  | "forbidden"
+  | "not-found"
+  | "pet-not-found"
+  | "command-not-found"
+  | "device-not-found"
+  | "pet-without-device"
+  | "device-already-linked"
+  | "pet-already-has-device"
+  | "pairing-code-expired"
+  | "invalid-credentials"
+  | "email-already-registered"
+  | "invalid-input"
+  | "conflict"
+  | "no-linked-devices"
+  | "rate-limited"
+  | "upstream-unavailable"
+  | "unexpected";
 
-export class ApiError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly title: string;
-  readonly detail: string;
-  readonly errors?: Array<{ field: string; message: string }>;
+export class AppError extends Error {
+  readonly kind: AppErrorKind;
 
-  constructor(details: ApiErrorDetails) {
-    super(details.detail || details.title);
-    this.name = "ApiError";
-    this.status = details.status;
-    this.code = details.code;
-    this.title = details.title;
-    this.detail = details.detail;
-    this.errors = details.errors;
+  constructor(kind: AppErrorKind) {
+    super(kind);
+    this.name = "AppError";
+    this.kind = kind;
   }
 }

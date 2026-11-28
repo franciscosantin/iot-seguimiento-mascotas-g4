@@ -3,7 +3,6 @@
 import { Field, Form, Formik } from "formik";
 import { useState } from "react";
 import { errorMessage } from "@/lib/error-message";
-import { findMeErrorMessage } from "@/lib/find-me-error";
 import type { CommandStatus, FindMeCommand } from "@/lib/entities";
 import { useCapabilities, useCommandStatus, useFindMe } from "@/lib/hooks/use-find-me";
 import {
@@ -19,14 +18,14 @@ const alertClassName =
   "mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300";
 const durations = [0, 5, 10, 15, 30, 60];
 
-function statusMessage(status: CommandStatus["status"] | undefined, detail: string | null): string {
+function statusMessage(status: CommandStatus["status"] | undefined): string {
   switch (status) {
     case "pending":
       return "Comando enviado. Esperando confirmación del collar…";
     case "acked":
       return "El collar confirmó el comando.";
     case "failed":
-      return `El comando falló${detail ? `: ${detail}` : "."}`;
+      return "El collar no confirmó el comando. Volvé a intentarlo.";
     case "expired":
       return "El comando expiró antes de ser confirmado.";
     default:
@@ -126,7 +125,7 @@ export function FindMePanel({ petId, deviceId }: { petId: string; deviceId: stri
 
           {findMe.error ? (
             <p role="alert" className={alertClassName}>
-              {findMeErrorMessage(findMe.error)}
+              {errorMessage(findMe.error)}
             </p>
           ) : null}
 
@@ -138,10 +137,7 @@ export function FindMePanel({ petId, deviceId }: { petId: string; deviceId: stri
 
           {command ? (
             <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-              {statusMessage(
-                status.data?.status ?? command.status,
-                status.data?.detail ?? null,
-              )}
+              {statusMessage(status.data?.status ?? command.status)}
             </p>
           ) : null}
         </>

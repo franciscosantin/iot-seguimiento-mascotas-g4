@@ -1,4 +1,4 @@
-import { toApiError } from "./mappers";
+import { toAppError } from "./mappers";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -40,7 +40,7 @@ export async function apiFetch<TDto>(path: string, request: ApiRequest = {}): Pr
   }
 
   if (!response.ok) {
-    throw toApiError(payload, response.status);
+    throw toAppError(payload, response.status);
   }
 
   return payload as TDto;

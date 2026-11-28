@@ -1,4 +1,4 @@
-import { ApiError, type Paginated, type Pet } from "@/lib/entities";
+import { AppError, type Paginated, type Pet } from "@/lib/entities";
 import { fakeDevices, fakePets, fakeState } from "./fake-store";
 import type {
   CreatePetInput,
@@ -10,12 +10,7 @@ import type {
 function findOrThrow(petId: string): Pet {
   const pet = fakePets.find((candidate) => candidate.id === petId);
   if (!pet) {
-    throw new ApiError({
-      status: 404,
-      code: "PET_NOT_FOUND",
-      title: "Pet not found",
-      detail: "The requested pet does not exist.",
-    });
+    throw new AppError("pet-not-found");
   }
   return pet;
 }

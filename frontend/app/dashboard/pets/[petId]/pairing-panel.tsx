@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { ApiError, type Device, type PairingCode } from "@/lib/entities";
+import { type Device, type PairingCode } from "@/lib/entities";
 import { errorMessage } from "@/lib/error-message";
 import {
   useDevices,
@@ -17,22 +17,6 @@ const secondaryButtonClassName =
   "rounded-lg border border-black/[.12] px-3 py-1.5 text-sm font-medium transition-colors hover:bg-black/[.04] disabled:opacity-50 dark:border-white/[.2] dark:hover:bg-white/[.06]";
 const alertClassName =
   "mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300";
-
-function pairingErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    switch (error.code) {
-      case "DEVICE_ALREADY_LINKED":
-        return "Ese collar ya está vinculado a otra mascota.";
-      case "PET_ALREADY_HAS_DEVICE":
-        return "Esta mascota ya tiene un collar vinculado.";
-      case "PAIRING_CODE_EXPIRED":
-        return "El código de emparejamiento venció. Generá uno nuevo.";
-      case "DEVICE_NOT_FOUND":
-        return "No encontramos ese collar. Volvé a buscarlo.";
-    }
-  }
-  return errorMessage(error);
-}
 
 function useNow(active: boolean): [number, Dispatch<SetStateAction<number>>] {
   const [now, setNow] = useState(() => Date.now());
@@ -104,7 +88,7 @@ export function PairingPanel({ petId, deviceId }: { petId: string; deviceId: str
           </p>
           {unlink.error ? (
             <p role="alert" className={alertClassName}>
-              {pairingErrorMessage(unlink.error)}
+              {errorMessage(unlink.error)}
             </p>
           ) : null}
           <button
@@ -148,7 +132,7 @@ export function PairingPanel({ petId, deviceId }: { petId: string; deviceId: str
 
           {codeMutation.error ? (
             <p role="alert" className={alertClassName}>
-              {pairingErrorMessage(codeMutation.error)}
+              {errorMessage(codeMutation.error)}
             </p>
           ) : null}
 
@@ -195,7 +179,7 @@ export function PairingPanel({ petId, deviceId }: { petId: string; deviceId: str
 
                   {devices.error ? (
                     <p role="alert" className={alertClassName}>
-                      {pairingErrorMessage(devices.error)}
+                      {errorMessage(devices.error)}
                     </p>
                   ) : null}
 
@@ -223,7 +207,7 @@ export function PairingPanel({ petId, deviceId }: { petId: string; deviceId: str
 
                   {link.error ? (
                     <p role="alert" className={alertClassName}>
-                      {pairingErrorMessage(link.error)}
+                      {errorMessage(link.error)}
                     </p>
                   ) : null}
                 </>

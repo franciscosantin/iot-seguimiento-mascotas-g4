@@ -14,7 +14,8 @@ import type {
   UserDto,
 } from "./dto";
 import {
-  ApiError,
+  AppError,
+  type AppErrorKind,
   type AuthSession,
   type Capabilities,
   type CommandStatus,
@@ -125,13 +126,38 @@ function isProblemDto(payload: unknown): payload is ProblemDto {
   );
 }
 
-export function toApiError(payload: unknown, status: number): ApiError {
+const errorKindByCode: Record<string, AppErrorKind> = {
+  INVALID_CREDENTIALS: "invalid-credentials",
+  EMAIL_ALREADY_EXISTS: "email-already-registered",
+  EMAIL_TAKEN: "email-already-registered",
+  PET_NOT_FOUND: "pet-not-found",
+  COMMAND_NOT_FOUND: "command-not-found",
+  DEVICE_NOT_FOUND: "device-not-found",
+  PET_WITHOUT_DEVICE: "pet-without-device",
+  DEVICE_ALREADY_LINKED: "device-already-linked",
+  PET_ALREADY_HAS_DEVICE: "pet-already-has-device",
+  PAIRING_CODE_EXPIRED: "pairing-code-expired",
+  NO_LINKED_DEVICES: "no-linked-devices",
+  INVALID_AUTH_RESPONSE: "unexpected",
+  BACKEND_UNAVAILABLE: "upstream-unavailable",
+};
+
+function errorKindFromStatus(status: number): AppErrorKind {
+  if (status === 401) return "unauthorized";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "not-found";
+  if (status === 409) return "conflict";
+  if (status === 400 || status === 422) return "invalid-input";
+  if (status === 429) return "rate-limited";
+  if (status >= 502 && status <= 504) return "upstream-unavailable";
+  return "unexpected";
+}
+
+/** Translates an RFC 9457 body into an app-owned kind; nothing wire-specific escapes. */
+export function toAppError(payload: unknown, status: number): AppError {
   const problem = isProblemDto(payload) ? payload : null;
-  return new ApiError({
-    status: problem?.status ?? status,
-    code: problem?.code ?? "UNEXPECTED_ERROR",
-    title: problem?.title ?? "Request failed",
-    detail: problem?.detail ?? "The request could not be completed.",
-    errors: problem?.errors,
-  });
+  const kind =
+    (problem?.code ? errorKindByCode[problem.code] : undefined) ??
+    errorKindFromStatus(problem?.status ?? status);
+  return new AppError(kind);
 }

@@ -1,4 +1,4 @@
-import { ApiError, type Device, type Paginated, type PairingCode, type Pet } from "@/lib/entities";
+import { AppError, type Device, type Paginated, type PairingCode, type Pet } from "@/lib/entities";
 import { fakeDevices, fakePets } from "./fake-store";
 import type {
   DeviceRepository,
@@ -11,12 +11,7 @@ let discoverableDeviceId: string | null = null;
 function requirePet(petId: string): Pet {
   const pet = fakePets.find((candidate) => candidate.id === petId);
   if (!pet) {
-    throw new ApiError({
-      status: 404,
-      code: "PET_NOT_FOUND",
-      title: "Pet not found",
-      detail: "The requested pet does not exist.",
-    });
+    throw new AppError("pet-not-found");
   }
   return pet;
 }
@@ -24,12 +19,7 @@ function requirePet(petId: string): Pet {
 function requireDevice(deviceId: string): Device {
   const device = fakeDevices.find((candidate) => candidate.deviceId === deviceId);
   if (!device) {
-    throw new ApiError({
-      status: 404,
-      code: "DEVICE_NOT_FOUND",
-      title: "Device not found",
-      detail: "The requested device does not exist.",
-    });
+    throw new AppError("device-not-found");
   }
   return device;
 }
@@ -63,28 +53,13 @@ export class FakeDeviceRepository implements DeviceRepository {
     const device = requireDevice(deviceId);
 
     if (device.petId && device.petId !== petId) {
-      throw new ApiError({
-        status: 409,
-        code: "DEVICE_ALREADY_LINKED",
-        title: "Device already linked",
-        detail: "That collar is already linked to another pet.",
-      });
+      throw new AppError("device-already-linked");
     }
     if (pet.deviceId && pet.deviceId !== deviceId) {
-      throw new ApiError({
-        status: 409,
-        code: "PET_ALREADY_HAS_DEVICE",
-        title: "Pet already has a device",
-        detail: "Unlink the current collar before linking a different one.",
-      });
+      throw new AppError("pet-already-has-device");
     }
     if (!device.petId && !codeIsValid()) {
-      throw new ApiError({
-        status: 409,
-        code: "PAIRING_CODE_EXPIRED",
-        title: "Pairing code expired",
-        detail: "Generate a new pairing code and try again.",
-      });
+      throw new AppError("pairing-code-expired");
     }
     if (pet.deviceId === deviceId) {
       return pet;

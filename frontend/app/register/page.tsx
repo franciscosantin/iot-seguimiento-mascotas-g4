@@ -3,7 +3,7 @@
 import { Field, Form, Formik } from "formik";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { authErrorMessage } from "@/lib/auth-error";
+import { errorMessage } from "@/lib/error-message";
 import { useRegister } from "@/lib/hooks/use-auth";
 import {
   registerSchema,
@@ -123,7 +123,7 @@ export default function RegisterPage() {
                   role="alert"
                   className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
                 >
-                  {authErrorMessage(register.error)}
+                  {errorMessage(register.error)}
                 </p>
               ) : null}
 

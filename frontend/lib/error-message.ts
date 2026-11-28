@@ -1,8 +1,30 @@
-import { ApiError } from "@/lib/entities";
+import { AppError, type AppErrorKind } from "@/lib/entities";
+
+/** User-facing copy lives here; backend details never reach the UI. */
+const messages: Record<AppErrorKind, string> = {
+  unauthorized: "Iniciá sesión nuevamente para continuar.",
+  forbidden: "No tenés permiso para ver esta información.",
+  "not-found": "No encontramos lo que buscabas.",
+  "pet-not-found": "No encontramos esa mascota.",
+  "command-not-found": "No encontramos esa solicitud.",
+  "device-not-found": "No encontramos ese collar.",
+  "pet-without-device": "Esta mascota todavía no tiene un collar vinculado.",
+  "device-already-linked": "Ese collar ya está vinculado a otra mascota.",
+  "pet-already-has-device": "Esta mascota ya tiene un collar vinculado.",
+  "pairing-code-expired": "El código venció. Generá uno nuevo para seguir.",
+  "invalid-credentials": "El correo o la contraseña son incorrectos.",
+  "email-already-registered": "Ese correo ya está registrado.",
+  "invalid-input": "Revisá los datos ingresados e intentá nuevamente.",
+  conflict: "No se pudo completar la acción. Volvé a intentarlo.",
+  "no-linked-devices": "Vinculá un collar para usar esta función.",
+  "rate-limited": "Hiciste muchos intentos seguidos. Esperá un momento y volvé a probar.",
+  "upstream-unavailable": "No pudimos completar la solicitud. Intentá de nuevo en unos instantes.",
+  unexpected: "Ocurrió un problema. Intentá de nuevo.",
+};
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    return error.detail || error.title;
+  if (error instanceof AppError) {
+    return messages[error.kind];
   }
-  return "Ocurrió un error. Intentá de nuevo.";
+  return messages.unexpected;
 }

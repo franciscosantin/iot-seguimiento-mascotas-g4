@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { authErrorMessage } from "@/lib/auth-error";
-import { ApiError } from "@/lib/entities";
+import { AppError } from "@/lib/entities";
+import { errorMessage } from "@/lib/error-message";
 import { useLogout, useMe } from "@/lib/hooks/use-auth";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
@@ -14,7 +14,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const sessionReady = Boolean(me.data);
 
   useEffect(() => {
-    if (me.error instanceof ApiError && me.error.status === 401) {
+    if (me.error instanceof AppError && me.error.kind === "unauthorized") {
       router.replace("/login");
     }
   }, [me.error, router]);
@@ -24,10 +24,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       {sessionReady ? null : (
         <main className="flex flex-1 items-center justify-center px-4 py-10">
           <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            {me.error instanceof ApiError && me.error.status === 401
+            {me.error instanceof AppError && me.error.kind === "unauthorized"
               ? "Redirigiendo al inicio de sesión…"
               : me.error
-                ? authErrorMessage(me.error)
+                ? errorMessage(me.error)
                 : "Cargando sesión…"}
           </p>
         </main>
