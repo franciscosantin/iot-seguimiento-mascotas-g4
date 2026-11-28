@@ -73,12 +73,19 @@ class LineReader {
     Complete,  // hay una linea lista: leerla con line() ANTES de seguir alimentando
     TooLong,   // la linea era demasiado larga y se descarto
   };
-  LineReader() : n_(0), overflow_(false), ready_(false) { buf_[0] = '\0'; }
+  LineReader() : buf_(own_), cap_(kConsoleMaxLine), n_(0), overflow_(false), ready_(false) { own_[0] = '\0'; }
+  // Con almacenamiento propio del llamador: `storage` debe tener `cap + 1` bytes (el NUL final).
+  // Lo usa el puente a la nube, cuyo token es mas largo que una linea normal. No copiar el objeto.
+  LineReader(char* storage, size_t cap) : buf_(storage), cap_(cap), n_(0), overflow_(false), ready_(false) {
+    buf_[0] = '\0';
+  }
   Result push(char c);
   const char* line() const { return buf_; }  // valida solo tras Complete
 
  private:
-  char buf_[kConsoleMaxLine + 1];
+  char own_[kConsoleMaxLine + 1];
+  char* buf_;
+  size_t cap_;
   size_t n_;
   bool overflow_;
   bool ready_;

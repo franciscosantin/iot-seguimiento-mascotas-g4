@@ -53,6 +53,30 @@ constexpr uint16_t kDevId = static_cast<uint16_t>((UNIT_GROUP_NUMBER << 8) | UNI
 #define LORA_RST_PIN 27
 #endif
 
+// ---- Puente simulado a Ovenbird Cloud (SOLO simulacion, Wokwi) ----
+// 1 = la unidad hace de "app": sube lo que publica por BLE a Ovenbird con HTTPS por WiFi y baja
+// sus comandos (ver lib/cloud). El firmware REAL no lleva WiFi: la unidad nunca habla con la nube,
+// lo hace la app Ovenbird Smart. Incompatible con UNIT_REAL_HW=1.
+// El TOKEN no se escribe nunca aca (el proyecto de Wokwi es publico): se carga por el monitor
+// serie con  cloud token <bridgeToken>  y vive solo en RAM.
+#ifndef CLOUD_SIM
+#define CLOUD_SIM 0
+#endif
+#if CLOUD_SIM && UNIT_REAL_HW
+#error "CLOUD_SIM es solo para simulacion: no se combina con UNIT_REAL_HW=1"
+#endif
+#ifndef CLOUD_BASE_URL
+#define CLOUD_BASE_URL "https://iotplatform.ovenbirdconsulting.com.ar"  // publica, no es un secreto
+#endif
+#ifndef CLOUD_WIFI_SSID
+#define CLOUD_WIFI_SSID "Wokwi-GUEST"  // la red simulada de Wokwi (abierta)
+#endif
+#ifndef CLOUD_WIFI_PASS
+#define CLOUD_WIFI_PASS ""
+#endif
+// Para VALIDAR el certificado del servidor, definir CLOUD_CA_CERT en config_local.h con el
+// certificado raiz (PEM). Sin eso, en simulacion no se valida (ver README: limitaciones).
+
 // ---- Interfaz local (OLED SSD1306 por I2C, LED de estado, buzzer) ----
 // Pines por defecto del ESP32 (la placa Wemos D1 R32 usa los mismos I2C: SDA 21, SCL 22).
 #ifndef OLED_SDA_PIN

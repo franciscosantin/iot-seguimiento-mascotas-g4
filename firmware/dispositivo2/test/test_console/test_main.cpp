@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
+#include <string>
 #include <unity.h>
 
 #include "../vectors/lora_vectors.h"
@@ -525,6 +526,22 @@ static void test_help_lists_every_command(void) {
   for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i) TEST_ASSERT_TRUE(strstr(h, words[i]) != nullptr);
 }
 
+static void test_line_reader_with_custom_storage_accepts_long_lines() {
+  char store[301];
+  LineReader r(store, 300);
+  std::string line(250, 'a');
+  LineReader::Result res = LineReader::Pending;
+  for (size_t i = 0; i < line.size(); ++i) res = r.push(line[i]);
+  TEST_ASSERT_TRUE(res == LineReader::Pending);
+  TEST_ASSERT_TRUE(r.push('\n') == LineReader::Complete);
+  TEST_ASSERT_EQUAL_UINT32(250, strlen(r.line()));
+  // y el tope propio se respeta: nada se escribe fuera de `store`
+  std::string huge(400, 'b');
+  for (size_t i = 0; i < huge.size(); ++i) r.push(huge[i]);
+  TEST_ASSERT_TRUE(r.push('\n') == LineReader::TooLong);
+  TEST_ASSERT_TRUE(strlen(store) <= 300);
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_blank_lines_are_ignored);
@@ -559,5 +576,6 @@ int main(void) {
   RUN_TEST(test_collar_simulation_can_be_disabled);
   RUN_TEST(test_invalid_console_lines_report_the_error_and_change_nothing);
   RUN_TEST(test_help_lists_every_command);
+  RUN_TEST(test_line_reader_with_custom_storage_accepts_long_lines);
   return UNITY_END();
 }
