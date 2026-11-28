@@ -1,3 +1,4 @@
+import { parseCalendarDate } from "@/lib/calendar-date";
 import {
   AppError,
   type CreatePetInput,
@@ -38,7 +39,7 @@ export class FakePetRepository implements PetRepository {
       name: input.name,
       species: input.species,
       breed: input.breed ?? null,
-      birthDate: input.birthDate ? new Date(input.birthDate) : null,
+      birthDate: input.birthDate ? parseCalendarDate(input.birthDate) : null,
       photoUrl: input.photoUrl ?? null,
       deviceId: null,
       createdAt: now,
@@ -59,7 +60,7 @@ export class FakePetRepository implements PetRepository {
         input.birthDate === undefined
           ? pet.birthDate
           : input.birthDate
-            ? new Date(input.birthDate)
+            ? parseCalendarDate(input.birthDate)
             : null,
       photoUrl: input.photoUrl === undefined ? pet.photoUrl : input.photoUrl,
       updatedAt: new Date(),

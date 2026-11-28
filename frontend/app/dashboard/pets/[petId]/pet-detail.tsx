@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toWireDateInput } from "@/lib/calendar-date";
 import { errorMessage } from "@/lib/error-message";
 import { useDeletePet, usePet, useUpdatePet } from "@/lib/hooks/use-pets";
-import { formatDate } from "@/lib/pet-labels";
+import { formatBirthDate } from "@/lib/pet-labels";
 import { toPetValues } from "@/lib/validation/pet";
 import { PetForm } from "../pet-form";
 import { FindMePanel } from "./find-me-panel";
@@ -56,7 +57,7 @@ export function PetDetail({ petId }: { petId: string }) {
           <h1 className="text-3xl font-semibold tracking-tight">{current.name}</h1>
           <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
             {current.deviceId ? "Collar vinculado" : "Sin collar vinculado"} · Nacimiento:{" "}
-            {formatDate(current.birthDate)}
+            {formatBirthDate(current.birthDate)}
           </p>
         </div>
 
@@ -111,7 +112,7 @@ export function PetDetail({ petId }: { petId: string }) {
                 name: values.name,
                 species: values.species,
                 breed: values.breed?.trim() || null,
-                birthDate: values.birthDate || null,
+                birthDate: toWireDateInput(values.birthDate) ?? null,
                 photoUrl: values.photoUrl?.trim() || null,
               });
             } catch {

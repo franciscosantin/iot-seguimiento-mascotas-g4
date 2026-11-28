@@ -1,3 +1,4 @@
+import { formatCalendarDate } from "@/lib/calendar-date";
 import type { Species } from "@/lib/entities";
 
 export function speciesLabel(species: Species): string {
@@ -14,4 +15,9 @@ export function speciesLabel(species: Species): string {
 export function formatDate(date: Date | null): string {
   if (!date) return "—";
   return new Intl.DateTimeFormat("es-AR", { dateStyle: "medium" }).format(date);
+}
+
+/** Birth dates are calendar dates; format them without timezone conversion. */
+export function formatBirthDate(date: Date | null): string {
+  return formatCalendarDate(date) || "—";
 }

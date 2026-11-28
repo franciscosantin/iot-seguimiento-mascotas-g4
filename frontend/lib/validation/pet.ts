@@ -1,11 +1,17 @@
 import { z } from "zod";
+import { formatCalendarDate, isValidCalendarDate } from "@/lib/calendar-date";
 import type { Pet } from "@/lib/entities";
 
 export const petSchema = z.object({
   name: z.string().trim().min(1, "El nombre es obligatorio"),
   species: z.enum(["dog", "cat", "other"]),
   breed: z.string().trim().optional(),
-  birthDate: z.string().trim().optional(),
+  birthDate: z
+    .string()
+    .trim()
+    .refine((value) => value === "" || isValidCalendarDate(value), {
+      message: "Usá el formato dd/mm/yyyy (por ejemplo, 01/02/2021)",
+    }),
   photoUrl: z.url("Ingresá una URL válida").optional().or(z.literal("")),
 });
 
@@ -16,7 +22,7 @@ export function toPetValues(pet: Pet): PetValues {
     name: pet.name,
     species: pet.species,
     breed: pet.breed ?? "",
-    birthDate: pet.birthDate ? pet.birthDate.toISOString().slice(0, 10) : "",
+    birthDate: formatCalendarDate(pet.birthDate),
     photoUrl: pet.photoUrl ?? "",
   };
 }

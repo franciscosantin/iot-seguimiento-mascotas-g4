@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { toWireDateInput } from "@/lib/calendar-date";
 import { useCreatePet } from "@/lib/hooks/use-pets";
 import type { PetValues } from "@/lib/validation/pet";
 import { PetForm } from "../pet-form";
@@ -35,7 +36,7 @@ export default function NewPetPage() {
                 name: values.name,
                 species: values.species,
                 breed: values.breed?.trim() || undefined,
-                birthDate: values.birthDate || undefined,
+                birthDate: toWireDateInput(values.birthDate),
                 photoUrl: values.photoUrl?.trim() || undefined,
               });
               router.replace(`/dashboard/pets/${pet.id}`);

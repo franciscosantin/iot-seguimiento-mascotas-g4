@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { errorMessage } from "@/lib/error-message";
 import { usePets } from "@/lib/hooks/use-pets";
-import { formatDate, speciesLabel } from "@/lib/pet-labels";
+import { formatBirthDate, speciesLabel } from "@/lib/pet-labels";
 
 export default function PetsPage() {
   const pets = usePets();
@@ -79,7 +79,7 @@ export default function PetsPage() {
                   </div>
                   <div className="flex justify-between gap-3">
                     <dt>Nacimiento</dt>
-                    <dd>{formatDate(pet.birthDate)}</dd>
+                    <dd>{formatBirthDate(pet.birthDate)}</dd>
                   </div>
                   <div className="flex justify-between gap-3">
                     <dt>Collar</dt>

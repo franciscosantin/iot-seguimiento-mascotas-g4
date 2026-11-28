@@ -67,9 +67,20 @@ export function PetForm({ initialValues, submitLabel, error, onSubmit }: PetForm
 
           <div>
             <label htmlFor="birthDate" className="text-sm font-medium">
-              Fecha de nacimiento <span className="font-normal text-zinc-500">(opcional)</span>
+              Fecha de nacimiento{" "}
+              <span className="font-normal text-zinc-500">(dd/mm/yyyy, opcional)</span>
             </label>
-            <Field id="birthDate" name="birthDate" type="date" className={inputClassName} />
+            <Field
+              id="birthDate"
+              name="birthDate"
+              type="text"
+              inputMode="numeric"
+              placeholder="dd/mm/yyyy"
+              pattern="\d{2}/\d{2}/\d{4}"
+              maxLength={10}
+              autoComplete="off"
+              className={inputClassName}
+            />
             {errors.birthDate && touched.birthDate ? (
               <p className={fieldErrorClassName}>{errors.birthDate}</p>
             ) : null}

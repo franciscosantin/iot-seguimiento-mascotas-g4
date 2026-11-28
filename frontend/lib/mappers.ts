@@ -13,6 +13,7 @@ import type {
   SessionDto,
   UserDto,
 } from "./dto";
+import { parseCalendarDate } from "./calendar-date";
 import {
   AppError,
   type AppErrorKind,
@@ -33,6 +34,11 @@ function toDate(value: string): Date {
 
 function toDateOrNull(value: string | null | undefined): Date | null {
   return value == null ? null : new Date(value);
+}
+
+function toBirthDateOrNull(value: string | null | undefined): Date | null {
+  if (value == null) return null;
+  return parseCalendarDate(value) ?? new Date(value);
 }
 
 export function toSessionDto(dto: AuthTokenDto): SessionDto {
@@ -62,7 +68,7 @@ export function toPet(dto: PetDto): Pet {
     name: dto.name,
     species: dto.species,
     breed: dto.breed ?? null,
-    birthDate: toDateOrNull(dto.birthDate),
+    birthDate: toBirthDateOrNull(dto.birthDate),
     photoUrl: dto.photoUrl ?? null,
     deviceId: dto.deviceId,
     createdAt: toDate(dto.createdAt),
