@@ -87,13 +87,21 @@ export function PetDetail({ petId }: { petId: string }) {
         </p>
       ) : null}
 
-      <PairingPanel key={current.id} petId={current.id} deviceId={current.deviceId} />
+      <PairingPanel
+        key={`pairing-${current.id}`}
+        petId={current.id}
+        deviceId={current.deviceId}
+      />
 
-      <FindMePanel key={current.id} petId={current.id} deviceId={current.deviceId} />
+      <FindMePanel
+        key={`find-me-${current.id}`}
+        petId={current.id}
+        deviceId={current.deviceId}
+      />
 
       <div className="mt-6 rounded-2xl border border-black/[.08] bg-white p-6 dark:border-white/[.145] dark:bg-zinc-950">
         <PetForm
-          key={current.id}
+          key={`form-${current.id}`}
           initialValues={toPetValues(current)}
           submitLabel="Guardar cambios"
           error={update.error}
