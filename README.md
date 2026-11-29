@@ -1,292 +1,227 @@
 # IoT — Seguimiento de mascotas (Grupo 4)
 
-## Backend (NestJS)
+Sistema IoT completo de seguimiento de mascotas integrado con **Ovenbird IoT Cloud**, compuesto por dos microcontroladores (collar y unidad del usuario), un backend en NestJS y un portal web en Next.js.
 
-API REST del grupo bajo `/api/v1`, según el contrato común de [`docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md`](docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md) y la extensión de la variante `find-and-guide` en [`docs/EXTENSION_GRUPO_4.md`](docs/EXTENSION_GRUPO_4.md).
+## Variante asignada: Buscar y guiar (`find-and-guide`)
 
-### Requisitos
+Además de las funciones obligatorias del producto (telemetría GPS por LoRa, perfil BLE v1, CRUD de mascotas, emparejamiento y mapa embebido), el Grupo 4 implementa **Buscar y guiar**:
 
-- Node.js 22.12 o superior.
-- Docker, para PostgreSQL.
+- **Hacer sonar el collar bajo demanda:** el usuario dispara `find_me` (0 a 60 s; `0` detiene) desde el frontend o la app, y recibe confirmación solo cuando el collar ejecutó realmente la orden (`ACK OK`), nunca de forma optimista.
+- **Estado y frescura visibles:** la unidad muestra si el collar está `ONLINE`, `OFFLINE` o `SIN DATOS`, la antigüedad de la última posición (`RECIENTE` / `VIEJA` / `MUY VIEJA`) y el resultado del comando (`ENVIANDO` / `CONFIRMADA` / `SIN RESPUESTA`), acompañado de LED y buzzer.
+- **Compatibilidad:** la variante no modifica la trama LoRa ni el perfil BLE v1; en la API REST agrega únicamente `POST /api/v1/pets/{petId}/find-me` y `GET /api/v1/pets/{petId}/commands/{commandId}`, anunciados mediante `GET /api/v1/capabilities` (`variants: ["find-and-guide"]`).
 
-### Levantar en local
+Contratos de referencia: [`docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md`](docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md) y [`docs/EXTENSION_GRUPO_4.md`](docs/EXTENSION_GRUPO_4.md).
+
+---
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+    Collar["Dispositivo 1: Collar\n(Arduino Nano + GPS + LoRa)"]
+    Unidad["Dispositivo 2: Unidad\n(ESP32 + LoRa + BLE + OLED)"]
+    App["App Ovenbird Smart\n(Cátedra)"]
+    Cloud["Ovenbird IoT Cloud\n(Cátedra)"]
+    Backend["Backend NestJS\n(/api/v1 + @ovenbird/node)"]
+    DB[("PostgreSQL 17")]
+    Frontend["Frontend Next.js\n(BFF + @ovenbird/react)"]
+
+    Collar <-->|"LoRa 433 MHz / RadioSim"| Unidad
+    Unidad <-->|"BLE v1 (ob.lora.unit)"| App
+    App <-->|"HTTPS"| Cloud
+    Unidad -.->|"Puente simulado Wokwi\n(solo CLOUD_SIM=1)"| Cloud
+    Backend <-->|"@ovenbird/node"| Cloud
+    Backend <-->|"Prisma"| DB
+    Frontend <-->|"REST /api/v1 (BFF)"| Backend
+    Frontend <-->|"@ovenbird/react\n(embedToken)"| Cloud
+```
+
+### Estructura del repositorio
+
+| Carpeta | Contenido |
+| --- | --- |
+| `backend/` | API REST en NestJS 12, Prisma + PostgreSQL 17, Swagger y tests Jest (unitarios y E2E). |
+| `frontend/` | Portal web en Next.js 16 + React 19, BFF `/api/v1`, mapa con `@ovenbird/react` y tests nativos de Node. |
+| `firmware/dispositivo1/` | Firmware del collar (Arduino Nano + LoRa SX1278 + GPS NEO-6M) y simulación Wokwi. |
+| `firmware/dispositivo2/` | Firmware de la unidad (ESP32 + LoRa SX1278 + BLE NimBLE + OLED) y simulación Wokwi. |
+| `firmware/native-e2e/` | Simulación nativa C++ collar + unidad contra nube falsa o real (`libcurl`). |
+| `e2e/` | Pruebas E2E integrales con Playwright (Frontend + Backend + PostgreSQL + firmware nativo). |
+| `docs/` | Consigna, contratos de interoperabilidad, extensión del Grupo 4 y OpenAPI. |
+
+---
+
+## Requisitos previos
+
+- **Node.js 22.12+** (Backend, Frontend y pruebas E2E).
+- **Docker** (PostgreSQL 17 para desarrollo y tests del Backend).
+- **Opcionales (Firmware):** `g++` y `make` (o PowerShell) para tests nativos en PC; **PlatformIO** (`pio`) para compilar a placa; `libcurl` para el smoke test contra Ovenbird Cloud real.
+
+---
+
+## Cómo levantar cada componente en local
+
+> **Orden recomendado:** 1) PostgreSQL + Backend (`:3001`) → 2) Frontend (`:3000`) → 3) Simulación de firmware en Wokwi o tests nativos.
+
+### 1. Backend (NestJS)
 
 ```bash
 cd backend
-npm install             # instala dependencias y genera el cliente de Prisma
-cp .env.example .env    # completar los valores
-docker compose up -d    # PostgreSQL de desarrollo (5432) y de tests (5433)
-npm run db:deploy       # crea las tablas
-npm run start:dev
+npm install             # instala dependencias y genera el cliente Prisma
+cp .env.example .env    # completar credenciales de Ovenbird y JWT_SECRET
+docker compose up -d    # PostgreSQL dev (5432) y tests (5433)
+npm run db:deploy       # aplica migraciones
+npm run start:dev       # levanta en http://localhost:3001
 ```
 
 - API: `http://localhost:3001/api/v1`
-- Documentación interactiva (Swagger): `http://localhost:3001/api/docs`
-- Contrato OpenAPI en JSON: `http://localhost:3001/api/docs-json`
+- Swagger: `http://localhost:3001/api/docs` (OpenAPI JSON en `/api/docs-json`)
 
-### Variables de entorno
+#### Variables de entorno (`backend/.env`)
 
-Se definen en `backend/.env` (no se sube al repositorio). `backend/.env.example` tiene la lista completa sin valores reales.
+Basadas en `backend/.env.example`. Se validan al arrancar (`src/common/config/env.validation.ts`).
 
 | Variable | Descripción | Ejemplo |
 | --- | --- | --- |
-| `PORT` | Puerto del servidor | `3001` |
-| `DATABASE_URL` | Conexión a PostgreSQL | `postgresql://pets:pets@localhost:5432/pets` |
-| `JWT_SECRET` | Clave para firmar los tokens de sesión, mínimo 32 caracteres | — |
-| `JWT_EXPIRES_IN` | Vigencia del token, en segundos | `3600` |
-| `OVENBIRD_URL` | Endpoint de la Cloud API de Ovenbird (solo servidor) | `https://iotplatform.ovenbirdconsulting.com.ar` |
-| `OVENBIRD_CLIENT_ID` | Identificador del proyecto en Ovenbird (solo servidor) | — |
-| `OVENBIRD_CLIENT_SECRET` | Clave secreta del proyecto en Ovenbird (solo servidor) | — |
-| `FIND_ME_TTL_S` | Vigencia del comando `find_me` en Ovenbird, en segundos (`1..3600`) | `330` |
+| `PORT` | Puerto HTTP del servidor | `3001` |
+| `DATABASE_URL` | Cadena de conexión a PostgreSQL | `postgresql://pets:pets@localhost:5432/pets` |
+| `JWT_SECRET` | Clave para firmar JWT (mínimo 32 caracteres) | — |
+| `JWT_EXPIRES_IN` | Vigencia del token en segundos | `3600` |
+| `OVENBIRD_URL` | Endpoint de Ovenbird IoT Cloud (solo servidor) | `https://iotplatform.ovenbirdconsulting.com.ar` |
+| `OVENBIRD_CLIENT_ID` | ID de cliente del proyecto en Ovenbird (solo servidor) | — |
+| `OVENBIRD_CLIENT_SECRET` | Secreto del proyecto en Ovenbird (solo servidor) | — |
+| `FIND_ME_TTL_S` | Vigencia del comando `find_me` en segundos (`1..3600`) | `330` |
 
-Todas las variables se validan al arrancar (`src/common/config/env.validation.ts`): si falta alguna obligatoria o tiene un valor inválido, el servidor no inicia y el mensaje indica cuál.
+> **Nota `allowedOrigins`:** registrar en Ovenbird Cloud los orígenes del frontend (`http://localhost:3000`, `http://localhost:3001` y URLs de despliegue) para que `@ovenbird/react` funcione en pruebas locales y cruzadas.
 
-> **Ovenbird `allowedOrigins`:** en el proyecto de Ovenbird Cloud deben estar registrados los orígenes del frontend (`http://localhost:3000`, `http://localhost:3001` y URLs de despliegue) para que `@ovenbird/react` funcione en pruebas locales y cruzadas con otros grupos.
+### 2. Frontend (Next.js)
 
-### Base de datos
-
-PostgreSQL 17 en Docker (`backend/docker-compose.yml`). El esquema está en `backend/prisma/schema.prisma` y se aplica con migraciones de Prisma. Tablas: `users`, `pets`, `pairing_codes` y `find_me_commands`.
-
-| Comando | Para qué sirve |
-| --- | --- |
-| `npm run db:deploy` | Aplica las migraciones pendientes |
-| `npm run db:migrate` | Crea una migración nueva después de cambiar `schema.prisma` |
-
-El usuario y la clave `pets` del `docker-compose.yml` son valores de desarrollo local. En un despliegue, `DATABASE_URL` apunta a la base real.
-
-### Pruebas
-
-| Comando | Qué corre |
-| --- | --- |
-| `npm test` | Pruebas unitarias de los servicios, con el repositorio simulado |
-| `npm run test:e2e` | Pruebas de punta a punta: la API completa contra PostgreSQL real. Requiere `docker compose up -d`; usa una base separada (puerto 5433) y nunca toca la de desarrollo |
-| `npm run test:cov` | Cobertura de las pruebas unitarias |
-| `npm run lint` y `npm run build` | Análisis estático y compilación |
-
-### Endpoints disponibles
-
-| Método y ruta | Auth | Descripción |
-| --- | :---: | --- |
-| `GET /api/v1/capabilities` | Pública | Anuncia la variante: `find-and-guide` |
-| `POST /api/v1/auth/register` | Pública | Registro; devuelve el token de acceso |
-| `POST /api/v1/auth/login` | Pública | Inicio de sesión |
-| `GET /api/v1/auth/me` | Bearer | Perfil del usuario |
-| `GET /api/v1/pets` | Bearer | Listado paginado de mascotas (`?page=1&limit=20`) |
-| `POST /api/v1/pets` | Bearer | Alta de mascota |
-| `GET /api/v1/pets/{petId}` | Bearer | Detalle |
-| `PATCH /api/v1/pets/{petId}` | Bearer | Edición parcial |
-| `DELETE /api/v1/pets/{petId}` | Bearer | Baja (desvincula collar y borra comandos asociados) |
-| `POST /api/v1/pairing-codes` | Bearer | Genera código de emparejamiento en Ovenbird (10 min) |
-| `GET /api/v1/devices` | Bearer | Listado paginado de collares propios y libres en ventana de 10 min |
-| `PUT /api/v1/pets/{petId}/device` | Bearer | Vincula un collar de Ovenbird a una mascota (`409` en conflictos, idempotente) |
-| `DELETE /api/v1/pets/{petId}/device` | Bearer | Desvincula el collar de una mascota |
-| `POST /api/v1/embed-token` | Bearer | Emite token de corta duración para `@ovenbird/react` (`1..50` dispositivos) |
-| `POST /api/v1/pets/{petId}/find-me` | Bearer | *(Variante `find-and-guide`)* Envía comando asíncrono `find_me` (`202 Accepted`) |
-| `GET /api/v1/pets/{petId}/commands/{commandId}` | Bearer | *(Variante `find-and-guide`)* Consulta estado de un comando `find_me` |
-
-### Estructura
-
-```text
-backend/
-├── prisma/            esquema y migraciones
-├── src/
-│   ├── common/        configuración, errores RFC 9457, paginación y guard JWT
-│   ├── database/      conexión a PostgreSQL (PrismaService)
-│   ├── ovenbird/      integración @ovenbird/node y traducción de errores
-│   ├── auth/          registro, login y perfil
-│   ├── pets/          mascotas
-│   ├── devices/       códigos de emparejamiento, listado y vínculo de collares
-│   ├── embed/         tokens de embebido para el mapa
-│   ├── find-me/       variante find-and-guide (comandos find_me y estado)
-│   └── capabilities/  anuncio de la variante
-└── test/              pruebas de punta a punta
+```bash
+cd frontend
+npm install --legacy-peer-deps --allow-remote=all
+cp .env.example .env
+npm run dev             # levanta en http://localhost:3000 (modo http contra el Backend)
 ```
 
-Cada módulo de dominio se organiza en tres capas: **controller** (rutas HTTP y validación) → **service** (reglas de negocio) → **repository** (consultas a la base).
+Para ejecutarlo **sin backend** usando repositorios en memoria:
 
-### Decisiones de diseño y requisitos no funcionales
-
-- **Modularidad.** Un módulo NestJS por dominio y tres capas por módulo, cada una con una sola responsabilidad.
-- **Independencia.** El acceso a la base está aislado en los repositorios (únicas clases que conocen Prisma) y la comunicación con Ovenbird IoT Cloud está centralizada en `src/ovenbird/` vía `@ovenbird/node`. Los servicios se prueban con repositorios y SDK simulados.
-- **Acceso.** Autenticación con JWT firmado. El usuario sale siempre del token, nunca del cuerpo ni de la URL. Las consultas de mascotas, dispositivos, tokens de embebido y comandos validan estrictamente la pertenencia al usuario; un `petId` ajeno responde `404 PET_NOT_FOUND` para no revelar existencia, y en `GET /devices` los collares libres se filtran por la ventana de 10 minutos de los códigos generados por ese usuario.
-- **Protección de la información.** Las contraseñas se guardan con bcrypt (hash con sal por usuario) y nunca se devuelven ni se registran. El login responde lo mismo ante un email inexistente y ante una contraseña incorrecta. Las credenciales de Ovenbird permanecen únicamente en el servidor; el frontend solo recibe tokens de embebido de alcance acotado.
-- **Entradas no confiables.** Todos los cuerpos y parámetros se validan con DTO. Los campos desconocidos se descartan sin rechazar el pedido, para aceptar frontends de otros grupos.
-- **Secretos.** Solo en variables de entorno validadas al arrancar. `.env` está fuera del repositorio y nunca se registran secretos ni detalles internos de autenticación de Ovenbird.
-- **Integridad.** La unicidad del email y del dispositivo vinculado la garantiza la base de datos, no solo el código: dos pedidos simultáneos no pueden duplicarlos.
-- **Manejo de errores.** Todas las respuestas de error usan RFC 9457 (`application/problem+json`) con un `code` estable. Los errores de `@ovenbird/node` se traducen (`404`, `422`, `429`, y `502`/`503` genérico para fallas de autenticación, red o `5xx` de la plataforma) sin filtrar detalles internos.
-- **Recuperación.** Si la base de datos o Ovenbird no están disponibles temporalmente, el SDK reintenta fallas transitorias y las rutas responden `503` de forma controlada; el servicio se recupera automáticamente cuando vuelve la disponibilidad.
-- **Configurabilidad.** Puerto, base de datos, parámetros de JWT, credenciales de Ovenbird y `FIND_ME_TTL_S` se cambian por variables de entorno, sin tocar el código.
-- **Verificabilidad.** Pruebas unitarias con Jest de todos los servicios y del traductor de errores, pruebas de punta a punta contra PostgreSQL real (incluyendo aislamiento entre usuarios y verificación del esquema OpenAPI), y validación contra el dispositivo virtual de Ovenbird.
-- **Interoperabilidad.** Prefijo `/api/v1`, CORS habilitado, modelos y códigos HTTP del contrato común, `GET /capabilities` y etiqueta OpenAPI `x-variant: "find-and-guide"` para que un frontend ajeno oculte lo que no conoce.
-- **Pruebas con Jest.** Es lo que pide la consigna. Como el proyecto es ESM (así lo genera NestJS 12), los scripts corren Jest con la opción `--experimental-vm-modules` de Node.
-
-
-
-
-# Firmware — Dispositivo 1 (Collar: Arduino Nano + LoRa + GPS)
-
-Obtiene su posición, la transmite periódicamente a la unidad por LoRa y atiende sus comandos: hacer sonar el aviso, cambiar el intervalo de reporte y enviar una telemetría a pedido. Solo habla con la unidad: no tiene Bluetooth ni WiFi y no lleva credenciales.
-
-**Diseño:** la lógica está separada del hardware, para poder probarla en la PC y simular lo que no hay.
-- `lib/`: lógica pura, sin hardware (se prueba en la PC).
-- `src/`: la capa fina que toca la placa.
-
-## Módulos
-
-**lib/ (lógica)**
-- `crc16`, `bytes`, `frame_codec`, `frame_stream`: el protocolo LoRa (CRC, armado y validación de tramas, lectura desde un flujo de bytes). Es una copia del de la unidad, para que los dos armen y validen las tramas igual.
-- `radio`: interfaz `IRadio`, con tres versiones (consola, RadioSim y módulo real), para aislar el hardware.
-- `collar`: une todo el flujo en una sola llamada (`tick`): recibe comandos, envía el ACK y la telemetría periódica, y recupera la radio si falla.
-- `command_handler`: ejecuta los comandos de la unidad, valida sus rangos, arma el ACK y no repite una retransmisión.
-- `find_me`: el aviso. Decide cuánto dura, cuándo se apaga solo y el patrón intermitente.
-- `nmea_route`: GPS simulado. Genera sentencias NMEA recorriendo una ruta pregrabada.
-- `battery`: convierte la lectura analógica en porcentaje (apagado por defecto).
-- `collar_console`: consola por el monitor serie que simula la unidad.
-
-**src/ (hardware)**
-- `main.cpp`: une los puertos con la lógica. Modo consola, RadioSim o placa real.
-- `hw.cpp`: buzzer, LED, llave "GPS sin señal", batería y watchdog.
-- `gps.cpp`: pasa el NMEA (simulado o del NEO-6M) por TinyGPS++, la misma librería en los dos casos.
-- `radio_console.cpp`, `radio_serial.cpp`, `radio_sx1278.cpp`: las tres radios. Consola de texto, RadioSim (tramas crudas por el puerto serie) y módulo LoRa real (librería LoRa).
-- `console_io.cpp`, `diag.cpp`: consola y registros del monitor serie.
-
-## Decisiones según requisitos no funcionales
-
-- **Recuperación:** watchdog de 8 s, el máximo que permite el ATmega328P (la unidad usa 10 s en el ESP32). Si la radio falla se reinicia solo el módulo de radio, cada 5 s, hasta que vuelva a responder. No se reinicia el collar, porque el Nano no tiene estado que un reinicio deba limpiar (sin memoria dinámica ni pilas de red). Tras un reinicio por watchdog el collar vuelve a transmitir solo y lo avisa con la bandera `REINICIO` en sus 3 primeras tramas, así la unidad lo vuelve a ONLINE sin intervención.
-- **Estado seguro:** el aviso es finito: se apaga solo al vencer, tiene un tope de 60 s aunque el valor llegue mal, arranca apagado y un reinicio lo deja apagado. El intervalo configurado no se guarda: tras un reinicio vuelve a 10 s, igual que la unidad, que al ver `REINICIO` olvida el intervalo anterior.
-- **Estabilidad:** sin `malloc` ni `String`, buffers fijos, tiempos tolerantes al desborde del reloj (~49 días), lecturas de radio acotadas por vuelta. RAM medida: 53,6 % (consola) y 43,3 % (real).
-- **Integridad y trazabilidad:** cada trama recibida pasa los 7 controles de la especificación antes de ejecutarse, y al enviar se aplica la misma regla estricta que usa la unidad al recibir. Cada telemetría lleva su `SEQ`, que solo avanza si la trama salió. Cada ACK repite el `CMD_ID` y el código del comando que confirma.
-- **Tolerancia a fallas de enlace:** la telemetría no espera respuesta: una trama perdida se reemplaza por la siguiente. Sin señal de GPS se informa "sin fix" con la antigüedad de la última posición (`FIX_AGE`), nunca una posición vieja como actual. Un comando retransmitido por la unidad (mismo `CMD_ID`) recibe el mismo ACK sin ejecutarse otra vez.
-- **Entradas no confiables:** todo lo que llega por radio se valida (encabezado, largo, CRC, `DEV_ID`, rangos). Una trama inválida o para otro collar se descarta sin respuesta; un parámetro fuera de rango o un comando desconocido se contesta con un ACK de error. La consola también valida lo que se escribe.
-- **Secretos e identidad:** el collar no habla con la nube ni maneja credenciales. Su identidad es el `DEV_ID` (`0x0401`: grupo 4, collar 1) y solo atiende comandos dirigidos a él. Los registros no muestran coordenadas.
-- **Modularidad e independencia:** un módulo por responsabilidad. La lógica no incluye `Arduino.h`: recibe el tiempo, la posición y la batería como datos. La radio es la única pieza detrás de una interfaz, porque es la única con varias versiones.
-- **Configurabilidad:** todo en `include/config.h` (identidad, intervalo, tipo de radio, pines, watchdog). Los valores locales van en `config_local.h`, fuera del repositorio.
-- **Verificabilidad y diagnóstico:** 103 pruebas automáticas (vectores oficiales de LoRa, errores, entradas al azar), incluida una de end to end contra el código real de la unidad. El comando `status` muestra estado y contadores, y la consola indica por qué descarta una trama.
-- **Interoperabilidad:** parámetros LoRa y trama tal cual acordados, sin TLV ni comandos propios. Un comando de otra variante se contesta `NO_SOPORTADO`. Para usarlo con la unidad de otro grupo solo se cambia el `DEV_ID`.
-- **Eficiencia:** una trama de 23 a 28 bytes cada 10 s (cerca del 0,6 % del canal), con intervalo configurable de 5 a 3600 s. El período varía ±10 % al azar para no chocar siempre con otro collar. No hay retransmisiones propias y el aviso es intermitente.
-
-## Decisiones del grupo "Buscar y guiar"
-
-- **Aviso para ubicar a la mascota:** buzzer y LED juntos, intermitentes (200 ms cada 400 ms), durante los segundos pedidos (0 a 60). `0` lo apaga y una orden nueva reemplaza el tiempo.
-- **Confirmación real:** el collar contesta `ACK OK` recién después de validar la orden y activar el aviso; si no puede cumplirla contesta el motivo. Es el ACK que la unidad espera para informar "ok".
-- **Respuesta inmediata:** el collar escucha siempre (`ESCUCHA_CONTINUA`), así la unidad envía la orden en el acto. El ACK sale antes que cualquier telemetría y, en placa, 50 ms después de recibir la orden, para que la unidad alcance a volver a escuchar.
-- **Reintentos sin efecto doble:** si el ACK se pierde, el reintento de la unidad recibe el mismo ACK y el aviso no vuelve a empezar.
-
-## Cómo usarlo
-
-**1. Tests en la PC (requiere `g++`)**
-`powershell -ExecutionPolicy Bypass -File .\test.ps1` (o `make test`).
-
-**2. Simulación en Wokwi**
-Proyecto: https://wokwi.com/projects/482058035064523777. El circuito tiene el buzzer, el LED y una llave "GPS sin señal". Comandos de la consola serie, que hace de unidad:
-- `find 10` / `find 0`: hace sonar el aviso 10 segundos / lo apaga.
-- `interval 30`: cambia el intervalo de reporte.
-- `req`: pide una telemetría con la versión de firmware.
-- Una trama en hexadecimal, sola, sin nada adelante: el collar la recibe como si llegara por radio. Ejemplo (vector oficial `FIND_ME 10`): `AA 55 01 02 0D 04 01 02 02 01 0A 2B 7E`.
-- `status`: contadores y estado.
-
-Cada trama ocupa dos líneas: quién la envía y qué lleva, y debajo los bytes solos, para copiarlos enteros:
-
-```text
-unidad -> collar: comando id=2 codigo=2 params=0A
-AA 55 01 02 0D 04 01 02 02 01 0A 2B 7E
-collar -> unidad: ack id=2 codigo=2 resultado=OK
-AA 55 01 03 0C 04 01 02 02 00 52 3C
+```bash
+npm run dev:fake
 ```
 
-**3. PlatformIO (compilar para la placa)**
-`pio run -e nano_sim` (consola, el de Wokwi), `-e nano_link` (RadioSim: tramas crudas por el puerto serie) y `-e nano_real` (radio y GPS reales).
+> **Compatibilidad `@ovenbird/react`:** el SDK declara `react ^18` como peer dependency y se transpila vía `transpilePackages` en `next.config.ts`. El proyecto usa Next.js 16 + React 19.3 (probado contra dispositivo virtual y build de producción), por eso la instalación requiere `--legacy-peer-deps --allow-remote=all`.
 
+#### Variables de entorno (`frontend/.env`)
 
-**4. Probar con la unidad (propia o de otro grupo)**
-Para otro grupo, poner su número en `COLLAR_GROUP_NUMBER` de `config.h`. La unidad del grupo imprime la trama que envía (`trama (hex): ...`): esos bytes se pegan tal cual en la consola del collar. En el otro sentido, la línea de bytes del collar se pega en la consola de la unidad después de `rx`.
+Basadas en `frontend/.env.example`. Nunca contiene secretos de Ovenbird.
 
-## Limitaciones
+| Variable | Descripción | Ejemplo |
+| --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | URL base del backend con `/api/v1` (consumida por el BFF) | `http://localhost:3001/api/v1` |
+| `NEXT_PUBLIC_OVENBIRD_URL` | Endpoint público de Ovenbird IoT Cloud para `@ovenbird/react` | `https://iotplatform.ovenbirdconsulting.com.ar` |
+| `NEXT_PUBLIC_DATA_MODE` | `http` (BFF real) o `fake` (adaptadores en memoria) | `http` |
 
-- **Hardware real sin validar:** `radio_sx1278.cpp` (LoRa) y la lectura del NEO-6M solo se verificó que compilan. No hubo placa.
-- **Wokwi no simula LoRa:** la consola sustituye a la radio. No se midieron alcance, colisiones ni consumo.
-- **Unidad simulada a mano:** en Wokwi la unidad se simula con la consola. No se pudo unir en un mismo proyecto con la unidad del dispositivo 2; la interacción entre ambos se verifica con la prueba end to end en la PC.
-- **Batería sin medir:** se informa como desconocida, que la especificación permite.
+### 3. Firmware — Dispositivo 1 (Collar: Arduino Nano + LoRa + GPS)
 
+- **Simulación en Wokwi:** https://wokwi.com/projects/482058035064523777  
+  Incluye buzzer, LED y llave de "GPS sin señal". Comandos del monitor serie (simula la unidad):
+  - `find 10` / `find 0`: activa el aviso 10 s / lo apaga.
+  - `interval 30`: cambia el intervalo de reporte (5–3600 s).
+  - `req`: solicita telemetría con versión de firmware.
+  - `status`: muestra estado y contadores.
+  - `<bytes hex>`: inyecta una trama LoRa cruda (ej. vector `FIND_ME 10`: `AA 55 01 02 0D 04 01 02 02 01 0A 2B 7E`).
+- **Compilar con PlatformIO** (desde `firmware/dispositivo1/`):
+  - `pio run -e nano_sim` (consola / Wokwi)
+  - `pio run -e nano_link` (`RadioSim` por puerto serie)
+  - `pio run -e nano_real` (SX1278 + NEO-6M reales)
+- **Interoperar con otra unidad:** cambiar `COLLAR_GROUP_NUMBER` en `firmware/dispositivo1/include/config.h` (o `config_local.h`, fuera de git). Pegar en la consola los bytes hex que emite la unidad y viceversa.
 
-# Firmware — Dispositivo 2 (Unidad: ESP32 + LoRa + BLE)
+### 4. Firmware — Dispositivo 2 (Unidad: ESP32 + LoRa + BLE)
 
-Puente entre el collar (LoRa) y la app Ovenbird Smart (BLE). Valida la integridad de cada trama antes de traducirla y solo confirma una orden cuando el collar realmente contestó.
+- **Simulación en Wokwi:** https://wokwi.com/projects/481884236508053505  
+  Comandos del monitor serie:
+  - `connect`: simula conexión de la app.
+  - `tel 1 2 85`: inyecta telemetría del collar (requerido antes de enviar comandos).
+  - `find 10` / `interval 30`: envía órdenes desde la app simulada al collar.
+  - `ack N C 0`: simula el ACK del collar.
+  - `rx <bytes>` / `status`: inyecta trama cruda / muestra contadores y estado.
+- **Compilar con PlatformIO** (desde `firmware/dispositivo2/`):
+  - `pio run -e esp32dev` (simulado), `pio run -e esp32real` (LoRa + BLE reales), `pio run -e esp32cloud` (simulación con puente HTTPS a Ovenbird).
+- **Conectar Wokwi con Ovenbird Cloud (solo simulación):** activar `CLOUD_SIM 1` en `include/config.h`, obtener un `bridgeToken` emparejando un `ob.lora.unit` vía Swagger de Ovenbird (`/v1/pairing/codes` → `/v1/app/pair`) y cargarlo en RAM por consola con `cloud token <bridgeToken>` (`cloud status` / `cloud off`).
+- **Interoperar con otro collar:** ajustar `DEV_ID` en `include/config.h`. `tools/make_frame.py` permite generar tramas de prueba sin Wokwi.
 
-**Diseño:** la lógica está separada del hardware, para poder probarla en la PC y simular lo que no hay.
-- `lib/`: lógica pura, sin hardware (se prueba en la PC).
-- `src/`: la capa fina que toca la placa.
+---
 
-## Módulos
+## Pruebas y verificación
 
-**lib/ (lógica)**
-- `crc16`: detecta tramas corruptas.
-- `bytes`: lee y escribe big-endian (LoRa) y little-endian (BLE).
-- `frame_codec`: arma y desarma tramas LoRa; valida o descarta informando el motivo.
-- `frame_stream`: arma tramas desde el flujo serie, tolera ruido y falsos inicios.
-- `ble_codec`: convierte al formato BLE y valida los comandos de la app.
-- `collar_link`: memoria del collar. Detecta duplicados, pérdidas y reinicios, y decide online u offline.
-- `command_bridge`: lleva los comandos de la app al collar, con cola, reintentos y espera del ACK real.
-- `radio` y `ble`: interfaces (`IRadio`, `IBle`) con versión simulada y real, para aislar el hardware.
-- `unit`: une todo el flujo en una sola llamada (`tick`).
-- `ui`: decide qué se muestra en pantalla, LED y buzzer.
-- `supervisor`: vigila que no se cuelgue el programa, la radio ni la memoria.
-- `console`: consola por el monitor serie que simula la app y el collar.
-- `cloud`: **solo simulación.** Hace de app: sube los datos a Ovenbird y baja sus comandos.
+| Alcance | Directorio | Comando | Qué verifica |
+| --- | --- | --- | --- |
+| Backend unitarias / cobertura / lint | `backend/` | `npm test` / `npm run test:cov` / `npm run lint` | Servicios, traductor de errores Ovenbird y análisis estático |
+| Backend E2E | `backend/` | `npm run test:e2e` | API completa contra PostgreSQL real (`:5433`), aislamiento y OpenAPI |
+| Frontend unitarias / lint | `frontend/` | `npm test` / `npm run lint` | Flujos críticos, mappers DTO, BFF y fronteras de arquitectura |
+| Collar (D1) nativas | `firmware/dispositivo1/` | `make test` (o `.\test.ps1`) | 103 pruebas: vectores LoRa, errores, fuzzing y E2E contra D2 |
+| Unidad (D2) nativas | `firmware/dispositivo2/` | `make test` (o `.\test.ps1`) | ~300 pruebas: vectores LoRa/BLE, reintentos, fuzzing y supervisor |
+| Sistema completo E2E | raíz (`/`) | `npm run test:e2e` | Playwright + Frontend + Backend + PostgreSQL (`:5433`) + firmware nativo |
+| Smoke nube real | raíz (`/`) | `npm run test:real-cloud` | Ingest y polling real del firmware contra Ovenbird Cloud (usa `backend/.env` y borra el dispositivo al terminar) |
 
-**src/ (hardware)**
-- `main.cpp`: une los puertos con la lógica. Modo simulado o placa real.
-- `hw_ui.cpp`, `hw_system.cpp`: pantalla/LED/buzzer y watchdog/memoria/reinicio reales.
-- `radio_sx1278.cpp`: módulo LoRa real (RadioLib). `ble_nimble.cpp`: Bluetooth real (NimBLE).
-- `cloud_http_esp32.cpp`: WiFi + HTTPS, solo para el puente simulado.
+---
 
-## Decisiones según requisitos no funcionales
+## Decisiones de diseño por componente
 
-- **Recuperación:** watchdog de 10 s. Si falla la radio, primero se reinicia el módulo y recién tras 3 intentos toda la unidad. El collar vuelve a ONLINE solo. El puente a la nube reintenta con espera creciente (2 a 60 s).
-- **Estado seguro:** sonidos finitos con tope de 1,5 s. Ningún comando queda pendiente para siempre. Tras 3 reinicios seguidos, modo degradado. Si la nube rechaza el token, el puente se apaga.
-- **Estabilidad:** sin `malloc`, buffers fijos, tiempos tolerantes al desborde del reloj (~49 días), memoria vigilada. RAM medida: 7,4 % (simulado) y 11,8 % (real).
-- **Integridad y trazabilidad:** cada trama pasa los 7 controles de la especificación y luego se valida que los datos tengan sentido. Se detectan duplicados y se cuentan aceptadas, duplicadas, inválidas, perdidas y desordenadas. Cada comando se vincula por su `CMD_ID`.
-- **Tolerancia a fallas de enlace:** offline tras `T_offline` sin tramas válidas. La antigüedad de la posición se muestra (RECIENTE / VIEJA / MUY VIEJA). Nunca se informa "ok" sin el ACK real.
-- **Entradas no confiables:** todo lo que llega por radio, Bluetooth o la nube se valida (largos, rangos, ids con caracteres permitidos).
-- **Secretos:** la unidad real no habla con la nube ni maneja credenciales. En simulación, el token del puente se carga por la consola, vive solo en RAM y no está en el código ni en el proyecto público de Wokwi.
-- **Verificabilidad y diagnóstico:** unas 300 pruebas automáticas (vectores oficiales de LoRa y BLE, errores, fuzzing). El comando `status` muestra contadores y al arrancar se imprime la causa del reinicio.
-- **Interoperabilidad:** parámetros LoRa y trama tal cual acordados. Los TLV desconocidos se ignoran. 
-- **Eficiencia:** reintentos acotados, `STATUS` solo se refresca con la app conectada, la pantalla se redibuja solo si cambió algo.
+### Backend (`backend/`)
+- **Tres capas por dominio:** `controller` (HTTP y validación DTO) → `service` (reglas de negocio) → `repository` (Prisma). Módulos: `auth`, `pets`, `devices`, `embed`, `find-me`, `capabilities`, `ovenbird`, `database`, `common`.
+- **Base de datos:** PostgreSQL 17 con tablas `users`, `pets`, `pairing_codes` y `find_me_commands` (`backend/prisma/schema.prisma`).
+- **Endpoints (`/api/v1`):**
+  - Públicos: `GET /capabilities`, `POST /auth/register`, `POST /auth/login`.
+  - Protegidos (Bearer JWT): `GET /auth/me`, CRUD `pets` (`GET/POST /pets`, `GET/PATCH/DELETE /pets/{petId}`), `POST /pairing-codes`, `GET /devices`, `PUT/DELETE /pets/{petId}/device`, `POST /embed-token`, y variante `find-and-guide` (`POST /pets/{petId}/find-me` → `202`, `GET /pets/{petId}/commands/{commandId}`).
 
-## Decisiones del grupo "Buscar y guiar"
+### Frontend (`frontend/`)
+- **Arquitectura en capas** (`Presentation → Business Logic ← Data Logic`) verificada automáticamente por `test/layer-boundaries.test.mts`:
+  - `lib/domain/`: entidades, reglas, puertos (`PetRepository`, etc.) y casos de uso sin imports de Next.js, React ni Ovenbird.
+  - `lib/infrastructure/`: cliente HTTP, mappers DTO, adaptadores HTTP y `fake`, helpers del BFF y composition root (`container.ts`).
+  - `lib/presentation/`: hooks, validación Formik + Zod, copys de error y adaptadores del mapa (`@ovenbird/react`).
+- **BFF (`app/api/v1/[...path]/route.ts`):** el navegador siempre llama al mismo origen `/api/v1/*`, evitando problemas de CORS y desacoplando la URL del backend.
 
-- **Confirmación real:** "ok" solo cuando llega el ACK del collar; si no contesta tras 3 reintentos, "sin respuesta".
-- **Estado visible:** collar (ONLINE / OFFLINE / SIN DATOS), antigüedad de la posición y estado de la orden (enviando / CONFIRMADA / SIN RESPUESTA). Un LED con tres patrones.
-- **Buzzer:** suena con orden confirmada, orden fallida y collar que pasa a offline (como mucho una vez por minuto). No suena al volver online.
+### Firmware (`firmware/dispositivo1/` y `firmware/dispositivo2/`)
+- **Separación lógica / hardware:** `lib/` contiene lógica C++ pura (sin `Arduino.h`, testeable en PC); `src/` contiene la capa fina de hardware (pines, RadioLib/LoRa, NimBLE, TinyGPS++, OLED, watchdog).
+- **Decisiones de `find-and-guide`:**
+  - El collar escucha de forma continua (`ESCUCHA_CONTINUA = 1`), activa buzzer + LED intermitentes (200 ms cada 400 ms, tope 60 s) y emite `ACK OK` recién al confirmar la activación.
+  - La unidad mantiene cola y reintentos acotados (hasta 3) y nunca responde `ok` sin recibir el `ACK` real del collar; tras agotar reintentos informa `sin respuesta`.
+- **Limitaciones conocidas:** los drivers de hardware físico (`radio_sx1278.cpp`, `ble_nimble.cpp`, lectura real NEO-6M) fueron verificados por compilación pero no en placa física; Wokwi no simula BLE ni enlace RF LoRa entre ambos proyectos (la interacción D1↔D2 se verifica en pruebas nativas C++ en PC); en el collar la batería se reporta como desconocida según lo permite la especificación.
 
-## Cómo usarlo
+---
 
-**1. Tests en la PC (requiere `g++`)**
-`powershell -ExecutionPolicy Bypass -File .\test.ps1` (o `make test`). Debe terminar en `TODOS LOS TESTS OK`.
+## Justificación de los requisitos no funcionales
 
-**2. Simulación en Wokwi**
-Proyecto: https://wokwi.com/projects/481884236508053505 Comandos de la consola serie:
-- `connect`: conecta la "app".
-- `tel 1 2 85`: el collar manda telemetría. Hace falta antes de mandar comandos.
-- `find 10` / `interval 30`: órdenes de la app al collar.
-- `ack N C 0`: contesta como el collar (los valores los muestra la línea `unidad -> collar`).
-- `rx <bytes>`: inyecta una trama cruda. `status`: contadores y estado.
+### 1. Robustez y disponibilidad
+- **Recuperación:** el collar usa watchdog de 8 s (máximo del ATmega328P), reinicia solo la radio cada 5 s si falla y avisa reinicios con el flag `REINICIO` en sus 3 primeras tramas. La unidad usa watchdog de 10 s, reinicia el módulo LoRa antes de reiniciar la placa (3 fallos), vuelve al collar a `ONLINE` automáticamente y aplica backoff exponencial (2 a 60 s) en el puente simulado. En backend, `@ovenbird/node` reintenta fallas transitorias y las rutas devuelven `503` controlado ante caídas temporales de PostgreSQL o Ovenbird. El frontend muestra estados de carga/error y permite reintentar sin perder contexto.
+- **Estado seguro:** el aviso del collar arranca apagado, tiene tope rígido de 60 s y se apaga al vencer o tras un reinicio (el intervalo vuelve a 10 s). La unidad limita sonidos de buzzer a 1,5 s, evita comandos pendientes eternos, entra en modo degradado tras 3 reinicios consecutivos y apaga el puente si la nube rechaza el token.
+- **Estabilidad:** ambos firmwares evitan memoria dinámica (`malloc`/`String`), usan buffers fijos y aritmética tolerante al desborde de `millis()` (~49 días). RAM medida: 43,3 %–53,6 % en Nano y 7,4 %–11,8 % en ESP32.
 
-**3. PlatformIO (compilar para la placa)**
-`pio run -e esp32dev` (simulado), `-e esp32real` (radio y BLE reales) y `-e esp32cloud` (simulación con puente a Ovenbird).
+### 2. Confiabilidad de los datos
+- **Integridad:** todas las tramas LoRa pasan los 7 controles de la especificación (encabezado, versión, tipo, largo, CRC-16, `DEV_ID` y rangos) antes de procesarse; las inválidas se descartan. En backend, la unicidad de `email` y de dispositivo vinculado se garantiza mediante constraints en PostgreSQL (no solo en memoria). En frontend, los mappers de infraestructura normalizan y validan los DTOs recibidos.
+- **Trazabilidad:** cada telemetría lleva número de secuencia (`SEQ`) y cada comando/ACK se correlaciona por `CMD_ID` (y `ble_cmd_id` ↔ `lora_cmd_id` en la unidad). La unidad contabiliza tramas aceptadas, duplicadas, inválidas, perdidas y desordenadas.
+- **Tolerancia a fallas de enlace:** la telemetría es fire-and-forget; sin fix GPS se informa "sin fix" junto a `FIX_AGE` sin reutilizar coordenadas viejas como actuales. Los reintentos con igual `CMD_ID` devuelven el mismo ACK sin re-ejecutar el aviso. La unidad marca `OFFLINE` tras `T_offline` y expone la antigüedad de la posición en pantalla y por BLE (`STATUS.age_s`), visible también en el frontend con `useDeviceStatus`.
 
-**4. Conectar Wokwi con Ovenbird (simulación)**
-Poner `CLOUD_SIM 1` en `config.h`. En Swagger de la plataforma, con las credenciales del grupo, crear un código (`/v1/pairing/codes`) y canjearlo (`/v1/app/pair`, `productId: ob.lora.unit`, UID inventado). Con el `bridgeToken` obtenido, escribir en la consola `cloud token <bridgeToken>`. `cloud status` muestra el estado y `cloud off` borra el token.
+### 3. Seguridad
+- **Secretos:** `OVENBIRD_CLIENT_ID`, `OVENBIRD_CLIENT_SECRET` y `JWT_SECRET` viven únicamente en `backend/.env` (fuera de git), validados al iniciar y nunca logueados ni expuestos al frontend. El frontend solo recibe tokens de embebido de corta duración vía `POST /api/v1/embed-token`. En Wokwi (público), el `bridgeToken` de simulación se carga por consola solo en RAM y nunca figura en el código.
+- **Entradas no confiables:** validación estricta en todos los bordes — tramas LoRa/BLE/consola en firmware, DTOs con `class-validator` en backend (descartando campos desconocidos para interoperabilidad), y formularios con Formik + Zod en frontend.
+- **Acceso:** autenticación JWT verificada en el servidor; la identidad del usuario proviene siempre del token. Todos los endpoints filtran estrictamente por propietario (`petId` ajeno responde `404 PET_NOT_FOUND` para no filtrar existencia) y `GET /devices` limita collares libres a la ventana de 10 minutos de los códigos del propio usuario.
+- **Identidad de los dispositivos:** cada collar posee su `DEV_ID` único (`0x0401`: grupo 4, collar 1) y descarta comandos para otros IDs; cada unidad se empareja en Ovenbird con su propio `UID` y `bridgeToken` dentro del tenant aislado del grupo.
+- **Protección de la información:** contraseñas almacenadas con `bcrypt` (hash + sal por usuario), nunca devueltas ni registradas; el login devuelve el mismo error ante email inexistente o clave inválida; comunicación con Ovenbird Cloud por HTTPS.
 
-**5. Probar con el collar de otro grupo**
-Poner el `DEV_ID` del otro collar en `config.h`. La consola imprime la trama que la unidad envía (`trama (hex): ...`) y `tools/make_frame.py` genera tramas sin Wokwi.
+### 4. Mantenibilidad y calidad
+- **Modularidad:** separación explícita por dominio/responsabilidad en los tres proyectos (módulos NestJS en 3 capas, arquitectura hexagonal en frontend verificada por test, y módulos C++ acotados en `lib/` y `src/`).
+- **Independencia:** Prisma aislado en repositorios, Ovenbird aislado en `backend/src/ovenbird/` y adaptadores del frontend, y hardware de firmware detrás de interfaces (`IRadio`, `IBle`, `IHttp`), permitiendo modo `fake` en frontend y ejecución completa en PC para firmware.
+- **Configurabilidad:** variables de entorno documentadas en `.env.example` (backend y frontend) y parámetros de firmware centralizados en `include/config.h` con overrides locales en `config_local.h` (ignorado por git).
+- **Verificabilidad:** pruebas unitarias automatizadas en todos los proyectos (Jest, Node test runner, >400 tests C++ con vectores oficiales y fuzzing) más verificación punta a punta con `npm run test:e2e` (Playwright + firmware nativo) y `npm run test:real-cloud`.
+- **Manejo de errores:** backend estandariza respuestas con **RFC 9457** (`application/problem+json`) y códigos estables, traduciendo errores de `@ovenbird/node` sin exponer detalles internos. El frontend traduce esos códigos a mensajes claros para el usuario.
 
-**6. Smoke real del puente contra Ovenbird Cloud**
-`npm run test:real-cloud` (requiere `libcurl` y las credenciales `OVENBIRD_*` en `backend/.env`). El propio script obtiene un `bridgeToken` descartable con `/v1/auth/token` → `/v1/pairing/codes` → `/v1/app/pair`, corre `cloud_bridge_smoke` y `telemetry_uplink` con el adaptador `IHttp` nativo, compara la historia de la nube con la evidencia y borra el dispositivo al terminar. El token vive solo en el entorno del proceso, no se imprime ni se guarda. Termina con `REAL CLOUD SMOKE OK`.
+### 5. Interoperabilidad entre grupos
+- **Intercambiabilidad y contratos:** prefijo `/api/v1`, CORS habilitado, modelos HTTP, parámetros LoRa y perfil BLE v1 implementados según el acuerdo común. Cambiar de collar/unidad de otro grupo requiere solo ajustar `COLLAR_GROUP_NUMBER` / `DEV_ID`; cambiar de backend en frontend requiere solo cambiar `NEXT_PUBLIC_API_URL`.
+- **Compatibilidad de variantes:** `GET /api/v1/capabilities` y la extensión OpenAPI `x-variant: "find-and-guide"` permiten que frontends ajenos ignoren la variante y que nuestro frontend oculte controles no soportados por otros backends. En firmware, TLVs desconocidos se ignoran y comandos desconocidos responden `NO_SOPORTADO`.
+- **Comprobación:** verificada mediante vectores oficiales LoRa/BLE, intercambio de tramas hex en consola y contrato OpenAPI validado en tests E2E.
 
-## Limitaciones
-
-- **Hardware real sin validar:** `radio_sx1278.cpp` (LoRa) y `ble_nimble.cpp` (BLE) solo se verificó que compilan. No hubo placa, y la consigna indica que el BLE se prueba en placa real.
-- **Wokwi no simula Bluetooth:** el puente a Ovenbird sustituye a la app. Es solo simulación y el firmware real no lo lleva.
-- **Collar simulado a mano:** en Wokwi el collar se simula con la consola (`tel`, `ack`). No se pudo unir en un mismo proyecto con el collar del dispositivo 1.
-- **Smoke real parcial:** contra la nube real solo se verifican ingest y polling de comandos. No se inyectan comandos `find_me` reales (sus IDs los genera la plataforma): el ACK y los escenarios de falla siguen cubiertos por `FakeCloud`. Tampoco se prueba la app cerrada de Ovenbird Smart, ni LoRa RF, ni el pegamento WiFi/TLS de ESP32.
+### 6. Eficiencia, observabilidad y documentación
+- **Eficiencia:** trama LoRa compacta (23–28 bytes, ~0,6 % de uso de canal a 10 s) con jitter aleatorio de ±10 % para evitar colisiones periódicas, intervalo configurable (5–3600 s), aviso intermitente, reintentos acotados y redibujado de OLED/BLE solo ante cambios.
+- **Diagnóstico:** comando `status` y motivo de reinicio en ambos firmwares (sin loguear coordenadas); en backend errores trazables sin secretos; en frontend `instrumentation.ts` registra errores de servidor con `requestId`, método y ruta omitiendo explícitamente `request.path` y `request.headers` para no exponer credenciales ni query strings.
+- **Reproducibilidad:** todos los componentes pueden construirse, configurarse y verificarse localmente siguiendo este README y los archivos `.env.example` del repositorio.
