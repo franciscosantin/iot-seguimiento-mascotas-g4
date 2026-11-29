@@ -7,6 +7,7 @@ import {
   OvenbirdProvider,
   useDeviceStatus,
 } from "@ovenbird/react";
+import { deviceStatusErrorMessage } from "@/lib/error-message";
 import { formatDate } from "@/lib/pet-labels";
 import type {
   DeviceStatusCard as DeviceStatusCardPort,
@@ -39,7 +40,7 @@ export const DeviceStatusCard: DeviceStatusCardPort = ({ deviceId }) => {
   if (status.error) {
     return (
       <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
-        {status.error.message}
+        {deviceStatusErrorMessage(status.error)}
       </p>
     );
   }

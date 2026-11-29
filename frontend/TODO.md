@@ -20,9 +20,8 @@ Numbered so the next item can be chosen as usual.
    - `NEXT_PUBLIC_DATA_MODE` is read in both `lib/container.ts` and `lib/map-adapter.ts`; it is inlined at build time but `start:fake` does not rebuild. `fake-find-me.repository.ts` emits `fake-device-<petId>` while `fake-store.ts` and the fake map use `fake-device-1`/`fake-device-2`.
    - Verify: one switch, `start:fake` serves a fake-built bundle (or docs require `build:fake` first), and a fake FindMe command targets a real fixture device id.
 
-4. [ ] **Raw SDK error text reaches the map UI.**
-   - `lib/adapters/ovenbird/ovenbird-pet-map.adapter.tsx` renders `status.error.message` directly, bypassing `errorMessage`. Consigna §4 requires errors without internal details.
-   - Verify: a forced `useDeviceStatus` error renders mapped Spanish copy only; add a test that asserts no SDK detail is displayed.
+4. [x] **Raw SDK error text reaches the map UI.** Fixed with `deviceStatusErrorMessage()` in `lib/error-message.ts`; `DeviceStatusCard` renders generic upstream copy instead of the SDK's `Error.message`. `test/error-message.test.mts` asserts that representative SDK details never appear in the copy.
+   - Verification context: `status.error.message` (`Ovenbird 403`, `stream 401`, network errors) is replaced by "No pudimos completar la solicitud. Intentá de nuevo en unos instantes."; no component-render test was added because no React test renderer is installed.
 
 5. [ ] **No diagnostics on the Next.js/BFF side.**
    - `app/api/v1/[...path]/route.ts` logs nothing; upstream failures, auth-cookie rejection, Zod `invalid-response` and embed-token failures leave no trace. Consigna §4 asks for useful records without sensitive data.

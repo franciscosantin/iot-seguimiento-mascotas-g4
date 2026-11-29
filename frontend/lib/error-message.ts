@@ -30,6 +30,11 @@ export function errorMessage(error: unknown): string {
   return messages.unexpected;
 }
 
+/** Ovenbird SDK errors only carry internal text (`Ovenbird 403`, `stream 403`). */
+export function deviceStatusErrorMessage(error: unknown): string {
+  return error ? messages["upstream-unavailable"] : messages.unexpected;
+}
+
 const commandDetailMessages: Record<string, string> = {
   no_response: "El collar no respondió a tiempo.",
   busy: "El collar estaba ocupado. Volvé a intentarlo.",
