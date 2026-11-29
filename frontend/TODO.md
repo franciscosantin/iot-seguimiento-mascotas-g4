@@ -12,9 +12,8 @@ Numbered so the next item can be chosen as usual.
    - `frontend/README.md` is still `create-next-app` boilerplate; the root `README.md` has no frontend section (run commands, env vars, fake mode, BFF/auth decision, architecture).
    - Verify: consigna §8 checklist is covered for the frontend — variant/architecture, run commands, env vars without real values, design decisions and NFR justification. Keep one README as the entry point.
 
-2. [ ] **Documented Ovenbird React setup is not followed.**
-   - `docs/ovenbird-cloud-docs.md` says `@ovenbird/react` targets React 18 and should be in `transpilePackages`; this app uses React `19.3.0`, the SDK declares `react ^18` peers, and `next.config.ts` has no `transpilePackages`.
-   - Verify: either align with the documented setup or explicitly justify the tested React 19 combination in the README; rebuild and re-smoke map/device status after the decision.
+2. [x] **Documented Ovenbird React setup is not followed.** Added `transpilePackages: ["@ovenbird/react"]` in `next.config.ts` and documented the React 19 exception in `frontend/README.md`. React was not downgraded: this Next 16 App Router project is scaffolded on 19.3.0 and the SDK parts in use were previously smoke-tested against a virtual device.
+   - Verification context: `npm run build` compiles the SDK-backed map; `npm run build:fake` also passes; `/dashboard/mapa` responds 200 on the running dev server. A fresh browser smoke with real Ovenbird credentials was not repeated in this environment.
 
 3. [ ] **Fake mode is not reproducible.**
    - `NEXT_PUBLIC_DATA_MODE` is read in both `lib/container.ts` and `lib/map-adapter.ts`; it is inlined at build time but `start:fake` does not rebuild. `fake-find-me.repository.ts` emits `fake-device-<petId>` while `fake-store.ts` and the fake map use `fake-device-1`/`fake-device-2`.

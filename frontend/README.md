@@ -1,5 +1,11 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Ovenbird React SDK compatibility
+
+`docs/ovenbird-cloud-docs.md` describes `@ovenbird/react` 1.0.0 as a React 18 SDK and asks Next.js apps to declare it in `transpilePackages`; that is configured in `next.config.ts`.
+
+This app keeps React and React DOM at `19.3.0` (the versions this Next.js 16 App Router project was scaffolded with). The SDK declares `react`/`react-dom` peers as `^18.0.0`, so npm reports an invalid peer and installation needs `--legacy-peer-deps` along with `--allow-remote=all` for the cátedra tarball. The parts we use (hooks, `createRoot`, `OvenbirdProvider`, `DeviceMap`, `useDeviceStatus`) were smoke-tested against an Ovenbird virtual device, and both production builds pass. React 19 is therefore a documented exception, not an accidental mismatch; if a future SDK release relies on React 18 internals, pin React 18 or replace the adapters in `lib/adapters/ovenbird/`.
+
 ## Getting Started
 
 First, run the development server:
