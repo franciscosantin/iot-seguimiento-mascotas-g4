@@ -56,9 +56,9 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** added `--evidence <dir>`; it creates the directory if needed and writes one compact `<scenario>.json` per run. Each record has scenario, result, simulated time, frame counters (radio TX/rx/rejected and BLE ACKs), final collar state and counters, cloud counters, contract violations, and every HTTP call with method, path, simulated `at_ms`, status and escaped body. Scenario functions capture the snapshot before their local objects go out of scope; HTTP timestamps are now stamped in the bridge/find-me scenarios too.
   - **Verify:** all eight files parse as JSON, and two full runs into different directories are byte-identical (`diff -r` clean). The negative control writes `result:"fail"` with `contract_violations:1` and the malformed `/v1/ingest?malformed=1` call at status 400, then exits 1. No wall-clock time or output path is written into the evidence.
 
-- [ ] **10. Make/CI target**
-  - **Change:** add `make -C firmware/native-e2e test`, running all scenarios with `-fsanitize=address,undefined`. Add a Windows `test.ps1` equivalent later if needed.
-  - **Verify:** one command prints every scenario and ends with `TODOS LOS TESTS OK`; no real services are required.
+- [x] **10. Make/CI target**
+  - **Change:** `make -C firmware/native-e2e test` already builds with `-fsanitize=address,undefined` and runs all eight scenarios; added a final `@printf 'TODOS LOS TESTS OK\n'`. Because each scenario is its own recipe line, any failure aborts the target before the marker. Windows `test.ps1` remains deferred as optional.
+  - **Verify:** from the repo root the command prints eight `scenario=` blocks, all eight `... OK` lines, then `TODOS LOS TESTS OK`. No network, credentials or platform services are required.
 
 - [ ] **11. Join backend and frontend locally**
   - **Change:** point a test-only backend SDK adapter at the fake cloud state, start the frontend in `http` mode, and drive Playwright: map marker, live status, find-me `pending → acked`.

@@ -42,6 +42,7 @@ test: $(BIN)
 	@./$(BIN) --scenario find_me_retry
 	@./$(BIN) --scenario find_me_stop
 	@./$(BIN) --scenario unsupported_cloud_command
+	@printf 'TODOS LOS TESTS OK\n'
 
 run: $(BIN)
 	@./$(BIN) --scenario $(SCENARIO)
