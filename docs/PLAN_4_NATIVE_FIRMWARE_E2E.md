@@ -28,9 +28,9 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** added `firmware/native-e2e/world.{h,cpp}` as the harness's own copy of the collar + unit + two `RadioSim` + `BleSim` glue. `firmware/dispositivo1/` and `firmware/dispositivo2/` remain untouched: the original 15-test cross-suite stays intact as a regression oracle. The duplication is deliberate — the harness world must grow to include the cloud bridge, `FakeCloud` and evidence output without dragging the legacy suite along. Methods return `bool` instead of calling Unity, so the runner has no dependency on the test shim's per-translation-unit state.
   - **Verify:** the untouched `test_e2e_unit` still passes all 15 tests and all 6 pure dispositivo1 suites pass; `native-e2e/world.cpp` compiles standalone with the same protocol include paths and ASan/UBSan flags.
 
-- [ ] **3. Add smoke runner**
-  - **Change:** add `firmware/native-e2e/main.cpp` with `--scenario smoke`. Boot collar + unit, run 1 second of simulated time, and print telemetry fix, battery, online state, and BLE ACK facts.
-  - **Verify:** the runner exits 0 and prints deterministic values for `DEV_ID 0x0401`.
+- [x] **3. Add smoke runner**
+  - **Change:** added `firmware/native-e2e/main.cpp` with `--scenario smoke`, plus the harness `Makefile` (ASan/UBSan) and `.gitignore`. It boots collar + unit, runs 1 second of simulated time, issues a short `find_me` to exercise the BLE ACK path, and prints one consistent set of facts: fix, coordinates, battery, online state, ACK id/result and collar command count. No Unity and no dependency on the legacy suites.
+  - **Verify:** `make -C firmware/native-e2e test` exits 0 with `SMOKE OK` and `dev_id=0x0401`; two consecutive runs produce byte-identical output; an unknown scenario exits 2.
 
 - [ ] **4. Attach CloudBridge**
   - **Change:** instantiate `CloudBridge` with `FakeHttp` and the same `BleSim` used by `Unit`. Tick collar → radio carry → unit → bridge in one loop.

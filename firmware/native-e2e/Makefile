@@ -1,0 +1,45 @@
+# Harness nativo punta a punta: Collar + Unit + RadioSim + BLE simulado, en la PC.
+# Uso:  make test                 corre todos los escenarios
+#       make run SCENARIO=smoke   corre uno solo
+#       make clean
+
+CXX      ?= g++
+CXXFLAGS := -std=c++11 -Wall -Wextra -Werror -g -O1 \
+            -fsanitize=address,undefined -fno-omit-frame-pointer
+
+D1 := ../dispositivo1
+D2 := ../dispositivo2/lib
+
+INCLUDES := -I. \
+            -I$(D1)/lib/collar -I$(D1)/lib/command_handler -I$(D1)/lib/find_me \
+            -I$(D2)/bytes -I$(D2)/crc16 -I$(D2)/frame_codec -I$(D2)/radio \
+            -I$(D2)/ble -I$(D2)/ble_codec -I$(D2)/collar_link \
+            -I$(D2)/command_bridge -I$(D2)/unit
+
+# El protocolo es la copia de dispositivo2, igual que en el test_e2e_unit original:
+# asi no hay simbolos repetidos entre el Collar y la Unit.
+D1_SRC := $(D1)/lib/collar/collar.cpp $(D1)/lib/command_handler/command_handler.cpp \
+          $(D1)/lib/find_me/find_me.cpp
+D2_SRC := $(D2)/crc16/crc16.cpp $(D2)/frame_codec/frame_codec.cpp \
+          $(D2)/frame_codec/frame_stream.cpp $(D2)/ble_codec/ble_codec.cpp \
+          $(D2)/collar_link/collar_link.cpp $(D2)/command_bridge/command_bridge.cpp \
+          $(D2)/radio/radio_sim.cpp $(D2)/ble/ble_sim.cpp $(D2)/ble/ble_inbox.cpp \
+          $(D2)/unit/unit.cpp
+
+SRC  := main.cpp world.cpp $(D1_SRC) $(D2_SRC)
+BIN  := build/native-e2e
+
+.PHONY: test run clean
+
+test: $(BIN)
+	@./$(BIN) --scenario smoke
+
+run: $(BIN)
+	@./$(BIN) --scenario $(SCENARIO)
+
+$(BIN): $(SRC) world.h
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) $(INCLUDES) main.cpp world.cpp $(D1_SRC) $(D2_SRC) -o $@
+
+clean:
+	rm -rf build
