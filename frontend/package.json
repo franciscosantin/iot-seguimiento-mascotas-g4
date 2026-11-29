@@ -8,7 +8,7 @@
     "start": "next start",
     "dev:fake": "NEXT_PUBLIC_DATA_MODE=fake next dev",
     "build:fake": "NEXT_PUBLIC_DATA_MODE=fake next build",
-    "start:fake": "NEXT_PUBLIC_DATA_MODE=fake next start",
+    "start:fake": "npm run build:fake && next start",
     "test": "node --import ./test/register-loader.mjs --test test/*.test.mts",
     "lint": "eslint"
   },

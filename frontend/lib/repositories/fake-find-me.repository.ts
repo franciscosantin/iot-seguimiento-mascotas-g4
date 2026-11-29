@@ -1,5 +1,6 @@
 import { AppError, type CommandStatus, type FindMeCommand } from "@/lib/entities";
 import type { FindMeRepository } from "@/lib/ports/repositories";
+import { fakePets } from "./fake-store";
 
 let nextId = 1;
 const commands = new Map<string, FindMeCommand>();
@@ -8,11 +9,15 @@ const acked = new Set<string>();
 /** In-memory adapter for tests. The first status read is pending, then acked. */
 export class FakeFindMeRepository implements FindMeRepository {
   async send(petId: string, durationS: number): Promise<FindMeCommand> {
+    const pet = fakePets.find((candidate) => candidate.id === petId);
+    if (!pet) throw new AppError("pet-not-found");
+    if (!pet.deviceId) throw new AppError("pet-without-device");
+
     const now = new Date();
     const command: FindMeCommand = {
       commandId: `fake-command-${nextId++}`,
       petId,
-      deviceId: `fake-device-${petId}`,
+      deviceId: pet.deviceId,
       durationS,
       status: "pending",
       createdAt: now,

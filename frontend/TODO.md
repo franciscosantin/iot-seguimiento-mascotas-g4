@@ -15,9 +15,8 @@ Numbered so the next item can be chosen as usual.
 2. [x] **Documented Ovenbird React setup is not followed.** Added `transpilePackages: ["@ovenbird/react"]` in `next.config.ts` and documented the React 19 exception in `frontend/README.md`. React was not downgraded: this Next 16 App Router project is scaffolded on 19.3.0 and the SDK parts in use were previously smoke-tested against a virtual device.
    - Verification context: `npm run build` compiles the SDK-backed map; `npm run build:fake` also passes; `/dashboard/mapa` responds 200 on the running dev server. A fresh browser smoke with real Ovenbird credentials was not repeated in this environment.
 
-3. [ ] **Fake mode is not reproducible.**
-   - `NEXT_PUBLIC_DATA_MODE` is read in both `lib/container.ts` and `lib/map-adapter.ts`; it is inlined at build time but `start:fake` does not rebuild. `fake-find-me.repository.ts` emits `fake-device-<petId>` while `fake-store.ts` and the fake map use `fake-device-1`/`fake-device-2`.
-   - Verify: one switch, `start:fake` serves a fake-built bundle (or docs require `build:fake` first), and a fake FindMe command targets a real fixture device id.
+3. [x] **Fake mode is not reproducible.** `start:fake` now runs `build:fake` before `next start`, because Next freezes `NEXT_PUBLIC_*` at build time (see `node_modules/next/dist/docs/01-app/02-guides/environment-variables.md`); setting the variable on `next start` alone had no effect. `FakeFindMeRepository.send()` resolves the pet's linked `deviceId` from `fakePets` instead of inventing `fake-device-<petId>`, and returns `pet-not-found`/`pet-without-device` like the backend's `PET_WITHOUT_DEVICE`.
+   - Verification context: `test/fake-mode-fixtures.test.mts` checks that commands target a real fixture device, that status reads keep that id, and that a pairing code exposes exactly one free fixture device. `npm test`, lint, typecheck and both builds pass.
 
 4. [x] **Raw SDK error text reaches the map UI.** Fixed with `deviceStatusErrorMessage()` in `lib/error-message.ts`; `DeviceStatusCard` renders generic upstream copy instead of the SDK's `Error.message`. `test/error-message.test.mts` asserts that representative SDK details never appear in the copy.
    - Verification context: `status.error.message` (`Ovenbird 403`, `stream 401`, network errors) is replaced by "No pudimos completar la solicitud. Intentá de nuevo en unos instantes."; no component-render test was added because no React test renderer is installed.
@@ -25,8 +24,8 @@ Numbered so the next item can be chosen as usual.
 5. [x] **No diagnostics on the Next.js/BFF side.** Added `lib/server/observability.ts` with request-id resolution, static route labels and allowlisted JSON logs; the BFF logs only failed responses (4xx/5xx) and echoes `x-request-id`. `instrumentation.ts` logs escaped server errors via `onRequestError`. No backend changes or extra backend calls.
    - Verification context: `test/bff-observability.test.mts` covers id validation, dynamic-segment masking, field allowlists and secret redaction; `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build` and `npm run build:fake` pass.
 
-6. [ ] **Frontend automated coverage is too thin.** Added unit tests for calendar dates, every error kind, `apiFetch` BFF failure mapping and DTO/mapper translation; `npm test` now runs 22 cases.
-   - Still pending: fake-mode fixture consistency (item 3), a BFF route-contract/E2E smoke, component error/retry states and a documented full-system verification mode.
+6. [ ] **Frontend automated coverage is too thin.** Added unit tests for calendar dates, every error kind, `apiFetch` BFF failure mapping, DTO/mapper translation and fake-mode fixture consistency; `npm test` now runs 25 cases.
+   - Still pending: a BFF route-contract/E2E smoke, component error/retry states and a documented full-system verification mode.
    - Verify: original goal remains — `npm test` covers BFF failure mapping and at least the map/token retry + variant-hidden states, or a reproducible script exercises the same path end to end.
 
 7. [ ] **Presentation contracts sit next to business ports.**
