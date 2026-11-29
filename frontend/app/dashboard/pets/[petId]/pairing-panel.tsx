@@ -57,7 +57,7 @@ function DeviceOption({
       <div>
         <p className="text-sm font-medium">{device.name}</p>
         <p className="mt-0.5 text-xs text-zinc-600 dark:text-zinc-400">
-          {device.deviceId} · {device.online ? "En línea" : "Fuera de línea"} · Último visto:{" "}
+          {device.online ? "En línea" : "Fuera de línea"} · Último visto:{" "}
           {formatDate(device.lastSeenAt)}
         </p>
       </div>
@@ -92,7 +92,7 @@ export function PairingPanel({ petId, deviceId }: { petId: string; deviceId: str
       {deviceId ? (
         <>
           <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            Esta mascota tiene vinculado el dispositivo <span className="font-mono">{deviceId}</span>.
+            Esta mascota tiene un collar vinculado.
           </p>
           {unlink.error ? (
             <p role="alert" className={alertClassName}>
