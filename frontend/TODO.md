@@ -22,9 +22,8 @@ Numbered so the next item can be chosen as usual.
 4. [x] **Raw SDK error text reaches the map UI.** Fixed with `deviceStatusErrorMessage()` in `lib/error-message.ts`; `DeviceStatusCard` renders generic upstream copy instead of the SDK's `Error.message`. `test/error-message.test.mts` asserts that representative SDK details never appear in the copy.
    - Verification context: `status.error.message` (`Ovenbird 403`, `stream 401`, network errors) is replaced by "No pudimos completar la solicitud. Intentá de nuevo en unos instantes."; no component-render test was added because no React test renderer is installed.
 
-5. [ ] **No diagnostics on the Next.js/BFF side.**
-   - `app/api/v1/[...path]/route.ts` logs nothing; upstream failures, auth-cookie rejection, Zod `invalid-response` and embed-token failures leave no trace. Consigna §4 asks for useful records without sensitive data.
-   - Verify: server-only redacted logs with request/correlation id for failure paths; no cookie, Bearer, token, email or pet data in output; redaction test added to `npm test`.
+5. [x] **No diagnostics on the Next.js/BFF side.** Added `lib/server/observability.ts` with request-id resolution, static route labels and allowlisted JSON logs; the BFF logs only failed responses (4xx/5xx) and echoes `x-request-id`. `instrumentation.ts` logs escaped server errors via `onRequestError`. No backend changes or extra backend calls.
+   - Verification context: `test/bff-observability.test.mts` covers id validation, dynamic-segment masking, field allowlists and secret redaction; `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build` and `npm run build:fake` pass.
 
 6. [ ] **Frontend automated coverage is too thin.**
    - `test/critical-flows.test.mts` is a single fake-adapter smoke test. There is no BFF route contract test, no component error/retry test, and no automated run against the real backend + SDK.

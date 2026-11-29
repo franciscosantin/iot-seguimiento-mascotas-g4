@@ -6,6 +6,12 @@ import {
   type HttpMethod,
 } from "@/lib/server/backend-proxy";
 import {
+  logBffEvent,
+  resolveRequestId,
+  routeLabel,
+  withRequestId,
+} from "@/lib/server/observability";
+import {
   clearSessionCookie,
   getSessionToken,
   setSessionCookie,
@@ -35,8 +41,30 @@ async function handle(
   context: CatchAllContext,
   method: HttpMethod,
 ): Promise<Response> {
+  const requestId = resolveRequestId(request.headers.get("x-request-id"));
+  let route = "other";
+
+  const finish = (
+    response: Response,
+    outcome: { code?: string; upstreamStatus?: number } = {},
+  ): Response => {
+    const status = response.status;
+    if (status >= 400) {
+      logBffEvent({
+        level: status >= 500 ? "error" : "warn",
+        requestId,
+        method,
+        route,
+        status,
+        ...outcome,
+      });
+    }
+    return withRequestId(response, requestId);
+  };
+
   try {
     const { path: segments } = await context.params;
+    route = routeLabel(segments);
     const path = segments.join("/");
     const search = new URL(request.url).search;
     const rawBody = method === "GET" || method === "DELETE" ? "" : await request.text();
@@ -52,7 +80,7 @@ async function handle(
 
     if (path === "auth/logout" && method === "POST") {
       await clearSessionCookie();
-      return new Response(null, { status: 204 });
+      return finish(new Response(null, { status: 204 }));
     }
 
     const isAuthWithToken =
@@ -61,36 +89,45 @@ async function handle(
     const backendResponse = await forwardToBackend(backendRequest);
 
     if (!isAuthWithToken || !backendResponse.ok) {
-      return backendResponse;
+      return finish(backendResponse, { upstreamStatus: backendResponse.status });
     }
 
     let authToken: AuthTokenDto;
     try {
       const parsed = authTokenDtoSchema.safeParse(await backendResponse.json());
       if (!parsed.success) {
-        return problemResponse(
-          "INVALID_AUTH_RESPONSE",
-          "Invalid auth response",
-          "The backend did not return a valid token.",
+        return finish(
+          problemResponse(
+            "INVALID_AUTH_RESPONSE",
+            "Invalid auth response",
+            "The backend did not return a valid token.",
+          ),
+          { code: "INVALID_AUTH_RESPONSE" },
         );
       }
       authToken = parsed.data;
     } catch {
-      return problemResponse(
-        "INVALID_AUTH_RESPONSE",
-        "Invalid auth response",
-        "The backend returned a response that could not be read.",
+      return finish(
+        problemResponse(
+          "INVALID_AUTH_RESPONSE",
+          "Invalid auth response",
+          "The backend returned a response that could not be read.",
+        ),
+        { code: "INVALID_AUTH_RESPONSE" },
       );
     }
 
     await setSessionCookie(authToken.accessToken, authToken.expiresIn);
     const session: SessionDto = toSessionDto(authToken);
-    return Response.json(session, { status: backendResponse.status });
+    return finish(Response.json(session, { status: backendResponse.status }));
   } catch {
-    return problemResponse(
-      "BACKEND_UNAVAILABLE",
-      "Backend unavailable",
-      "The request could not be completed.",
+    return finish(
+      problemResponse(
+        "BACKEND_UNAVAILABLE",
+        "Backend unavailable",
+        "The request could not be completed.",
+      ),
+      { code: "BACKEND_UNAVAILABLE" },
     );
   }
 }
