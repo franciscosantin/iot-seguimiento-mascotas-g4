@@ -25,9 +25,9 @@ Numbered so the next item can be chosen as usual.
 5. [x] **No diagnostics on the Next.js/BFF side.** Added `lib/server/observability.ts` with request-id resolution, static route labels and allowlisted JSON logs; the BFF logs only failed responses (4xx/5xx) and echoes `x-request-id`. `instrumentation.ts` logs escaped server errors via `onRequestError`. No backend changes or extra backend calls.
    - Verification context: `test/bff-observability.test.mts` covers id validation, dynamic-segment masking, field allowlists and secret redaction; `npm test`, `npm run lint`, `npx tsc --noEmit`, `npm run build` and `npm run build:fake` pass.
 
-6. [ ] **Frontend automated coverage is too thin.**
-   - `test/critical-flows.test.mts` is a single fake-adapter smoke test. There is no BFF route contract test, no component error/retry test, and no automated run against the real backend + SDK.
-   - Verify: `npm test` covers BFF failure mapping and at least the map/token retry + variant-hidden states, or a reproducible script exercises the same path end to end.
+6. [ ] **Frontend automated coverage is too thin.** Added unit tests for calendar dates, every error kind, `apiFetch` BFF failure mapping and DTO/mapper translation; `npm test` now runs 22 cases.
+   - Still pending: fake-mode fixture consistency (item 3), a BFF route-contract/E2E smoke, component error/retry states and a documented full-system verification mode.
+   - Verify: original goal remains — `npm test` covers BFF failure mapping and at least the map/token retry + variant-hidden states, or a reproducible script exercises the same path end to end.
 
 7. [ ] **Presentation contracts sit next to business ports.**
    - `lib/ports/pet-map.port.ts` imports React `ComponentType`/`ReactNode`, making the Business Logic boundary look dependent on presentation.
