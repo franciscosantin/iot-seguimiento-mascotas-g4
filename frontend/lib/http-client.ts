@@ -12,7 +12,7 @@ interface ApiRequest {
 
 const API_BASE_PATH = "/api/v1";
 
-function parseResponse<TSchema extends z.ZodTypeAny>(
+function parseResponse<TSchema extends z.ZodType>(
   schema: TSchema,
   payload: unknown,
 ): z.infer<TSchema> {
@@ -22,7 +22,7 @@ function parseResponse<TSchema extends z.ZodTypeAny>(
 }
 
 /** Browser-side client. Talks only to our same-origin BFF; the JWT stays in a cookie. */
-export async function apiFetch<TSchema extends z.ZodTypeAny>(
+export async function apiFetch<TSchema extends z.ZodType>(
   path: string,
   schema: TSchema,
   request: ApiRequest = {},
