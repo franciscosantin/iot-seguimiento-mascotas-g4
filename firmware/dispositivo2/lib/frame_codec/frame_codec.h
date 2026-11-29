@@ -1,8 +1,5 @@
 // Codec de la trama LoRa collar <-> unidad (Interfaz 1, especificacion v1).
 //
-// Logica pura: no incluye Arduino.h, no aloca memoria dinamica y todo es de
-// tamano fijo. Se prueba en la PC contra los vectores oficiales.
-//
 // Estructura de toda trama (big-endian):
 //   SYNC(2)=AA 55 | VER(1)=01 | TYPE(1) | LEN(1) | DEV_ID(2) | BODY... | CRC(2)
 #pragma once
@@ -119,8 +116,7 @@ const char* to_string(DecodeStatus s);
 
 // Valida `buf[0..n)` (una trama completa) en el orden estricto de la
 // especificacion y devuelve al primer fallo. `out` solo es valido si Ok.
-// Politica de TLV (la especificacion solo dice "si se desconoce T, se saltan
-// L bytes"; el resto es decision de diseno, documentada en el README):
+// Politica de TLV 
 //   - desconocido: se salta.
 //   - conocido con largo distinto al esperado: se ignora (no rompe extensiones).
 //   - conocido repetido: gana el ULTIMO.

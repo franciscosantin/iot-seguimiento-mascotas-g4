@@ -1,6 +1,5 @@
 // CommandBridge: lleva los comandos de la app (BLE) al collar (LoRa) y le
-// devuelve a la app la VERDAD sobre lo que paso. Es el corazon de la variante
-// "Buscar y guiar".
+// devuelve a la app la VERDAD sobre lo que paso. 
 //
 //   app --COMMAND(BLE)--> submit() --> cola --> trama LoRa --> collar
 //   app <--COMMAND_ACK--- notify_ble_ack() <--- ACK real del collar
@@ -9,9 +8,8 @@
 // RECHAZAR (comando invalido: 2, cola llena: 1). El "ok" (0) sale unicamente
 // cuando llega el ACK real del collar (on_lora_ack). Si el collar no contesta,
 // el comando termina en 3 (sin respuesta): ninguno queda pendiente para siempre.
-//
-// Logica pura: no transmite ni usa BLE. Pide hacerlo a traves de IBridgeOutput
-// y no lee el reloj (recibe `now_ms`, resta uint32 sin signo).
+
+
 #pragma once
 
 #include <stddef.h>

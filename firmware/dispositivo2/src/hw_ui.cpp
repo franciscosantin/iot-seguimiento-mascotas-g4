@@ -1,5 +1,5 @@
-// Implementacion REAL de la UI para el ESP32. NUNCA se compilo todavia con el
-// toolchain real (ver README): las llamadas a Adafruit_SSD1306, Wire y ledc* estan
+// Implementacion REAL de la UI para el ESP32. : 
+//las llamadas a Adafruit_SSD1306, Wire y ledc* estan
 // escritas segun arduino-esp32 2.x (el que fija platformio.ini) y hay que validarlas.
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -13,7 +13,7 @@ namespace ob {
 namespace {
 
 // ---- OLED SSD1306 128x64 por I2C ----
-// El OLED es OPCIONAL (consigna): si no esta conectado, la unidad sigue
+// El OLED es OPCIONAL: si no esta conectado, la unidad sigue
 // funcionando igual. Antes de cada dibujo se comprueba que conteste en el bus, y
 // si volvio a aparecer se reinicializa (Recuperacion).
 class OledDisplay : public IDisplay {

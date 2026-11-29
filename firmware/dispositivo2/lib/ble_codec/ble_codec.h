@@ -23,7 +23,7 @@ constexpr size_t kBleStatusLen = 8;
 constexpr size_t kBleCommandLen = 5;
 constexpr size_t kBleAckLen = 3;
 
-// ---- Opcodes BLE (OJO: distintos de los CMD_CODE de LoRa) ----
+// ---- Opcodes BLE (distintos de los CMD_CODE de LoRa) ----
 constexpr uint8_t kBleOpFindMe = 1;       // LoRa 0x02
 constexpr uint8_t kBleOpSetInterval = 2;  // LoRa 0x01
 

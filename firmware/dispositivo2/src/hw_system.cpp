@@ -1,5 +1,5 @@
-// Implementacion REAL para el ESP32. NUNCA se compilo todavia con el toolchain real
-// (ver README). Soporta arduino-esp32 2.x (ESP-IDF 4.4, el de platformio.ini) y 3.x
+// Implementacion REAL para el ESP32. N
+// Soporta arduino-esp32 2.x (ESP-IDF 4.4, el de platformio.ini) y 3.x
 // (ESP-IDF 5, el de Wokwi web): esp_task_wdt_init cambio de firma. Solo la 3.x se vio
 // compilar (Wokwi); esp_reset_reason y RTC_NOINIT_ATTR siguen sin probarse en hardware.
 #include <Arduino.h>

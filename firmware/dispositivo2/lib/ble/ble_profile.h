@@ -2,7 +2,7 @@
 // Es logica PURA (strings y numeros): lo que la pila NimBLE real necesita, pero probado en la PC.
 //
 // UUIDs en texto canonico (la forma que aceptan NimBLE y las apps). Base comun
-// 6f76656e-6269-7264-xxxx-000000000000 ("ovenbird" en ASCII).
+// 6f76656e-6269-7264-xxxx-000000000000 
 #pragma once
 
 #include <stddef.h>
@@ -26,7 +26,7 @@ constexpr size_t kBleUidLen = 6;
 constexpr size_t kBleNameMax = 8;       // "OB-" + 4 hex + NUL
 constexpr size_t kBleFwVersionMax = 16;  // la caracteristica admite hasta 16 bytes
 
-// Firmware de ESTA unidad (no el del collar). Se muestra en la app via FW_VERSION.
+// Firmware de esta unidad. Se muestra en la app via FW_VERSION.
 #ifndef UNIT_FW_MAJOR
 #define UNIT_FW_MAJOR 1
 #endif

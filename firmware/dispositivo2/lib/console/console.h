@@ -6,12 +6,7 @@
 //   Simula el COLLAR (radio):  tel SEQ FIX BAT, reboot SEQ, ack ID CODE RESULT, rx HEX...
 //   Informa:                   status, help
 //
-// Esta capa es logica pura (sin Arduino): parsea una linea de texto y da formato
-// legible a lo que la unidad publica. La entrada es NO CONFIABLE (viene de un
-// puerto serie): largo y numeros se validan, y nada puede desbordar un buffer.
-//
-// OJO: los comandos del collar simulado son para DESARROLLO. En una compilacion de
-// produccion se desactivan (ENABLE_DEV_CONSOLE en config.h).
+
 #pragma once
 
 #include <stddef.h>

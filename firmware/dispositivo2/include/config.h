@@ -1,9 +1,7 @@
-// Configuracion de la unidad. Nada de esto es secreto: la unidad NUNCA habla con
-// la nube (solo con el collar por LoRa y con la app por BLE), asi que no hay
-// credenciales ni claves en el firmware.
-//
+// Configuracion de la unidad.
 // Para cambiar valores sin tocar este archivo (y sin subir cambios locales al
-// repositorio) crear `include/config_local.h` y redefinirlos ahi; esta en .gitignore.
+// repositorio) crear `include/config_local.h` y redefinirlos ahi, esta en .gitignore.
+
 #pragma once
 
 #include <stdint.h>
@@ -66,7 +64,7 @@ constexpr uint16_t kDevId = static_cast<uint16_t>((UNIT_GROUP_NUMBER << 8) | UNI
 #error "CLOUD_SIM es solo para simulacion: no se combina con UNIT_REAL_HW=1"
 #endif
 #ifndef CLOUD_BASE_URL
-#define CLOUD_BASE_URL "https://iotplatform.ovenbirdconsulting.com.ar"  // publica, no es un secreto
+#define CLOUD_BASE_URL "https://iotplatform.ovenbirdconsulting.com.ar"  
 #endif
 #ifndef CLOUD_WIFI_SSID
 #define CLOUD_WIFI_SSID "Wokwi-GUEST"  // la red simulada de Wokwi (abierta)
@@ -75,7 +73,7 @@ constexpr uint16_t kDevId = static_cast<uint16_t>((UNIT_GROUP_NUMBER << 8) | UNI
 #define CLOUD_WIFI_PASS ""
 #endif
 // Para VALIDAR el certificado del servidor, definir CLOUD_CA_CERT en config_local.h con el
-// certificado raiz (PEM). Sin eso, en simulacion no se valida (ver README: limitaciones).
+// certificado raiz (PEM). Sin eso, en simulacion no se valida 
 
 // ---- Interfaz local (OLED SSD1306 por I2C, LED de estado, buzzer) ----
 // Pines por defecto del ESP32 (la placa Wemos D1 R32 usa los mismos I2C: SDA 21, SCL 22).
