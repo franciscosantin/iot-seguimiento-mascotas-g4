@@ -30,6 +30,8 @@ D2_SRC := $(D2)/crc16/crc16.cpp $(D2)/frame_codec/frame_codec.cpp \
 
 SRC  := main.cpp world.cpp $(D1_SRC) $(D2_SRC)
 BIN  := build/native-e2e
+REAL_BIN := build/native-e2e-real
+CURLFLAGS := $(shell pkg-config --cflags --libs libcurl)
 
 .PHONY: test run clean
 
@@ -50,6 +52,11 @@ run: $(BIN)
 $(BIN): $(SRC) world.h fake_cloud.h
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $(INCLUDES) main.cpp world.cpp $(D1_SRC) $(D2_SRC) -o $@
+
+# Variante de smoke real: misma logica y mismo contrato, con IHttp sobre libcurl.
+$(REAL_BIN): $(SRC) world.h fake_cloud.h real_cloud.h
+	@mkdir -p build
+	$(CXX) $(CXXFLAGS) -DUSE_REAL_CLOUD -pthread $(INCLUDES) main.cpp world.cpp $(D1_SRC) $(D2_SRC) -o $@ $(CURLFLAGS)
 
 clean:
 	rm -rf build

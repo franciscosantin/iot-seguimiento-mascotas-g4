@@ -195,8 +195,12 @@ Poner `CLOUD_SIM 1` en `config.h`. En Swagger de la plataforma, con las credenci
 **5. Probar con el collar de otro grupo**
 Poner el `DEV_ID` del otro collar en `config.h`. La consola imprime la trama que la unidad envía (`trama (hex): ...`) y `tools/make_frame.py` genera tramas sin Wokwi.
 
+**6. Smoke real del puente contra Ovenbird Cloud**
+`npm run test:real-cloud` (requiere `libcurl` y las credenciales `OVENBIRD_*` en `backend/.env`). El propio script obtiene un `bridgeToken` descartable con `/v1/auth/token` → `/v1/pairing/codes` → `/v1/app/pair`, corre `cloud_bridge_smoke` y `telemetry_uplink` con el adaptador `IHttp` nativo, compara la historia de la nube con la evidencia y borra el dispositivo al terminar. El token vive solo en el entorno del proceso, no se imprime ni se guarda. Termina con `REAL CLOUD SMOKE OK`.
+
 ## Limitaciones
 
 - **Hardware real sin validar:** `radio_sx1278.cpp` (LoRa) y `ble_nimble.cpp` (BLE) solo se verificó que compilan. No hubo placa, y la consigna indica que el BLE se prueba en placa real.
 - **Wokwi no simula Bluetooth:** el puente a Ovenbird sustituye a la app. Es solo simulación y el firmware real no lo lleva.
 - **Collar simulado a mano:** en Wokwi el collar se simula con la consola (`tel`, `ack`). No se pudo unir en un mismo proyecto con el collar del dispositivo 1.
+- **Smoke real parcial:** contra la nube real solo se verifican ingest y polling de comandos. No se inyectan comandos `find_me` reales (sus IDs los genera la plataforma): el ACK y los escenarios de falla siguen cubiertos por `FakeCloud`. Tampoco se prueba la app cerrada de Ovenbird Smart, ni LoRa RF, ni el pegamento WiFi/TLS de ESP32.

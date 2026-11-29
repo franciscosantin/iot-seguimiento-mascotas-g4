@@ -65,9 +65,10 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Verify:** `npm run test:e2e` passes twice consecutively. It asserts the Leaflet marker, `En línea`, `77%`, find-me `pending → acked`, the session cookie flags, and zero direct browser calls to the backend port. No backend production code was changed.
   - **Stop condition:** satisfied — SDK injection was already possible through the Nest Testing override, so no production change was needed.
 
-- [ ] **12. Real cloud smoke and docs**
-  - **Change:** add a thin native `IHttp` adapter using a runtime bridge token from a dedicated Ovenbird test project. Run only the same scenarios, then revoke the token. Document commands, evidence, and limits: no BLE app, no real LoRa RF, no ESP32 WiFi/TLS glue yet.
-  - **Verify:** cloud history matches the evidence; the token never appears in the repository or logs; the root README explains what is and is not covered.
+- [x] **12. Real cloud smoke and docs**
+  - **Change:** `firmware/native-e2e/real_cloud.h` is a thin libcurl `IHttp` adapter; URL and token come from `IOT_E2E_CLOUD_URL` / `IOT_E2E_BRIDGE_TOKEN` at runtime. `e2e/real-cloud.mjs` mints a disposable bridge token with the credentials already in `backend/.env` (`/v1/auth/token` → `/v1/pairing/codes` → `/v1/app/pair`), runs `cloud_bridge_smoke` and `telemetry_uplink` unchanged, verifies cloud history against the native evidence, and deletes the paired device in `finally`. `--unix-time` keeps reports inside the cloud retention window; the adapter paces ingests at 1.1 s because the platform enforces 1 report/s. The token is never printed, passed as an argument, or written to disk.
+  - **Verify:** `npm run test:real-cloud` ends with `REAL CLOUD SMOKE OK`; all ingests return HTTP 200; cloud history `battery_pct=77` and `location=-34.603722,-58.381592 fix=3d` match the evidence; device cleanup returns 204. Only ingest and command polling are covered against the real cloud: command ACKs remain exercised by `FakeCloud` because command IDs are platform-generated. No BLE app, no real LoRa RF, no ESP32 WiFi/TLS glue.
+  - **Stop condition:** satisfied for the documented scope; the root README records the command and the limits.
 
 ## Recommended order
 

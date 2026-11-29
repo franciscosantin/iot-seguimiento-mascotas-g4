@@ -38,11 +38,13 @@ class FakeCloud : public IHttp {
   uint32_t clock_ms = 0;                // lo pone el escenario antes de cada vuelta simulada
   bool busy = false;
 
- private:
+ protected:
   int latency_ = 0;  // util para probar reintentos sin red
   int wait_ = 0;
   size_t active_ = 0;
   std::pair<int, std::string> cur_;
+
+ private:
 
   static bool has_key(const std::string& s, const char* key) {
     const std::string needle = std::string("\"") + key + "\":";

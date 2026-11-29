@@ -1,6 +1,7 @@
 {
   "scripts": {
-    "test:e2e": "node e2e/prepare.mjs && playwright test"
+    "test:e2e": "node e2e/prepare.mjs && playwright test",
+    "test:real-cloud": "node e2e/real-cloud.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1"

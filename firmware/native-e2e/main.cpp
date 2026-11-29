@@ -17,6 +17,9 @@
 
 #include "fake_cloud.h"
 #include "world.h"
+#ifdef USE_REAL_CLOUD
+#include "real_cloud.h"
+#endif
 
 using namespace ob;
 using namespace ob::native_e2e;
@@ -25,8 +28,17 @@ namespace ob {
 namespace native_e2e {
 int g_contract_violations = 0;
 bool g_inject_bad_request = false;
+uint32_t g_unix_time = 1762776000;
 }  // namespace native_e2e
 }  // namespace ob
+
+namespace {
+#ifdef USE_REAL_CLOUD
+using CloudHttp = RealCloud;
+#else
+using CloudHttp = FakeCloud;
+#endif
+}  // namespace
 
 namespace {
 
@@ -74,6 +86,7 @@ struct Evidence {
 Evidence g_evidence;
 
 void capture_evidence(World& w, const FakeCloud* http, const CloudBridge* bridge) {
+  // RealCloud hereda de FakeCloud: la evidencia se captura igual en ambos modos.
   const CollarStats& cs = w.collar->stats();
   const UnitStats& us = w.unit->stats();
 
@@ -229,13 +242,13 @@ bool json_u32(const std::string& s, const char* key, unsigned* out) {
 // Armado comun de los escenarios de comandos: el mismo BleSim para Unit y CloudBridge.
 struct CloudRig {
   World w;
-  FakeCloud http;
+  CloudHttp http;
   FakeOut out;
   CloudBridge bridge;
 
   CloudRig() : bridge(&http, &w.app, &out, 0x1234) {
     srand(2024);
-    bridge.set_unix_time(1762776000);
+    bridge.set_unix_time(g_unix_time);
     bridge.enable(true);
     w.bridge = &bridge;
   }
@@ -306,10 +319,10 @@ void run_smoke() {
 void run_cloud_bridge_smoke() {
   srand(2024);
   World w;
-  FakeCloud http;
+  CloudHttp http;
   FakeOut out;
   CloudBridge bridge(&http, &w.app, &out, 0x1234);
-  bridge.set_unix_time(1762776000);
+  bridge.set_unix_time(g_unix_time);
   bridge.enable(true);
   w.bridge = &bridge;
 
@@ -340,10 +353,10 @@ void run_cloud_bridge_smoke() {
 void run_telemetry_uplink() {
   srand(2024);
   World w;
-  FakeCloud http;
+  CloudHttp http;
   FakeOut out;
   CloudBridge bridge(&http, &w.app, &out, 0x1234);
-  bridge.set_unix_time(1762776000);
+  bridge.set_unix_time(g_unix_time);
   bridge.enable(true);
   w.bridge = &bridge;
 
@@ -398,10 +411,10 @@ void run_telemetry_uplink() {
 void run_find_me_acked() {
   srand(2024);
   World w;
-  FakeCloud http;
+  CloudHttp http;
   FakeOut out;
   CloudBridge bridge(&http, &w.app, &out, 0x1234);
-  bridge.set_unix_time(1762776000);
+  bridge.set_unix_time(g_unix_time);
   bridge.enable(true);
   w.bridge = &bridge;
 
@@ -571,6 +584,7 @@ void run_unsupported_cloud_command() {
 int main(int argc, char** argv) {
   g_contract_violations = 0;
   g_inject_bad_request = false;
+  g_unix_time = 1762776000;
   g_evidence = Evidence();
 
   const char* scenario = nullptr;
@@ -582,9 +596,12 @@ int main(int argc, char** argv) {
       g_inject_bad_request = true;  // control negativo: verificar que el contrato rompe el run
     } else if (strcmp(argv[i], "--evidence") == 0 && i + 1 < argc) {
       evidence_dir = argv[++i];
+    } else if (strcmp(argv[i], "--unix-time") == 0 && i + 1 < argc) {
+      g_unix_time = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 10));
     } else {
       fprintf(stderr,
-              "uso: %s --scenario <nombre> [--inject-bad-request] [--evidence <dir>]\n",
+              "uso: %s --scenario <nombre> [--inject-bad-request] [--evidence <dir>] "
+              "[--unix-time <s>]\n",
               argv[0]);
       return 2;
     }
