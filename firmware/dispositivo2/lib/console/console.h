@@ -22,7 +22,9 @@
 
 namespace ob {
 
-constexpr size_t kConsoleMaxLine = 96;  // largo maximo de una linea (lo aplica quien lee el puerto)
+// Largo maximo de una linea (lo aplica quien lee el puerto). Tiene que alcanzar para `rx` con una trama
+// de kMaxFrameLen (64) bytes escrita con espacios: 3 + 64*3 - 1 = 194 caracteres.
+constexpr size_t kConsoleMaxLine = 200;
 
 enum class ConsoleKind : uint8_t {
   None,           // linea vacia
