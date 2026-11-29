@@ -35,6 +35,43 @@ bool json_u32(const std::string& s, const char* key, unsigned* out) {
   return true;
 }
 
+// Armado comun de los escenarios de comandos: el mismo BleSim para Unit y CloudBridge.
+struct CloudRig {
+  World w;
+  FakeHttp http;
+  FakeOut out;
+  CloudBridge bridge;
+
+  CloudRig() : bridge(&http, &w.app, &out, 0x1234) {
+    srand(2024);
+    bridge.set_unix_time(1762776000);
+    bridge.enable(true);
+    w.bridge = &bridge;
+  }
+
+  void step(uint32_t ms) {
+    for (uint32_t t = 0; t < ms; t += 10) {
+      http.clock_ms = w.now + 10;  // World::run(10) avanza el reloj antes de tickear
+      w.run(10);
+    }
+  }
+
+  void respond(const char* poll_body) {
+    http.sticky = false;
+    http.script.push_back(std::make_pair(200, std::string("{}")));  // ingest
+    http.script.push_back(std::make_pair(200, std::string(poll_body)));
+    http.script.push_back(std::make_pair(200, std::string("{}")));  // ack del primer comando
+  }
+
+  const HttpCall* ack_call(size_t n = 0) const {
+    const char* prefix = "/v1/bridge/commands/";
+    for (size_t i = 0; i < http.calls.size(); ++i)
+      if (http.calls[i].path.compare(0, strlen(prefix), prefix) == 0 && n-- == 0)
+        return &http.calls[i];
+    return nullptr;
+  }
+};
+
 void run_smoke() {
   srand(2024);
   World w;
@@ -233,6 +270,113 @@ void run_find_me_acked() {
   check(bridge.stats().cmds_acked == 1, "comando confirmado en la nube");
 }
 
+void run_find_me_no_ack() {
+  CloudRig r;
+  r.respond("{\"id\":\"cmd-noack\",\"dps\":{\"find_me\":10}}");
+  r.w.unit_to_collar = false;
+  r.step(6000);
+
+  const HttpCall* ack = r.ack_call();
+  printf("scenario=find_me_no_ack\n");
+  printf("cmds_executed=%u\n", static_cast<unsigned>(r.w.collar->stats().commands_executed));
+  printf("ble.ack_notifies=%u\n", static_cast<unsigned>(r.w.app.ack_notifies()));
+  printf("stats.cmds_acked=%u\n", static_cast<unsigned>(r.bridge.stats().cmds_acked));
+  if (ack != nullptr) {
+    printf("ack.path=%s\n", ack->path.c_str());
+    printf("ack.body=%s\n", ack->body.c_str());
+  }
+
+  check(r.w.collar->stats().commands_executed == 0, "el collar nunca recibio el comando");
+  check(r.w.app.ack_notifies() >= 1, "la unidad notifico sin respuesta");
+  check(r.bridge.stats().cmds_acked == 1, "timeout confirmado en la nube");
+  check(ack != nullptr, "POST de confirmacion presente");
+  if (ack != nullptr) {
+    check(ack->path == "/v1/bridge/commands/cmd-noack/ack", "path exacto del ACK");
+    check(ack->body == "{\"result\":\"error\",\"detail\":\"sin respuesta del collar\"}",
+          "detail de sin respuesta");
+  }
+}
+
+void run_find_me_retry() {
+  CloudRig r;
+  r.respond("{\"id\":\"cmd-retry\",\"dps\":{\"find_me\":10}}");
+  r.w.unit_to_collar = false;
+  r.step(2500);
+  r.w.unit_to_collar = true;
+  r.step(1500);
+
+  const HttpCall* ack = r.ack_call();
+  printf("scenario=find_me_retry\n");
+  printf("cmds_executed=%u\n", static_cast<unsigned>(r.w.collar->stats().commands_executed));
+  printf("commands_repeated=%u\n", static_cast<unsigned>(r.w.collar->stats().commands_repeated));
+  printf("radio_tx_ok=%u\n", static_cast<unsigned>(r.w.unit->stats().radio_tx_ok));
+  printf("stats.cmds_acked=%u\n", static_cast<unsigned>(r.bridge.stats().cmds_acked));
+  if (ack != nullptr) {
+    printf("ack.path=%s\n", ack->path.c_str());
+    printf("ack.body=%s\n", ack->body.c_str());
+  }
+
+  check(r.w.unit->stats().radio_tx_ok >= 2, "hubo reintentos por LoRa");
+  check(r.w.collar->stats().commands_executed == 1, "ejecutado una sola vez");
+  check(r.w.collar->stats().commands_repeated == 0, "sin reejecuciones");
+  check(ack != nullptr && ack->body == "{\"result\":\"ok\"}", "ACK ok tras el reintento");
+  check(r.bridge.stats().cmds_acked == 1, "comando confirmado en la nube");
+}
+
+void run_find_me_stop() {
+  CloudRig r;
+  r.respond("{\"id\":\"cmd-start\",\"dps\":{\"find_me\":60}}");
+  r.http.script.push_back(
+      std::make_pair(200, std::string("{\"id\":\"cmd-stop\",\"dps\":{\"find_me\":0}}")));
+  r.http.script.push_back(std::make_pair(200, std::string("{}")));
+  r.step(4000);
+
+  const HttpCall* first = r.ack_call(0);
+  const HttpCall* second = r.ack_call(1);
+  printf("scenario=find_me_stop\n");
+  printf("cmds_executed=%u\n", static_cast<unsigned>(r.w.collar->stats().commands_executed));
+  printf("collar.find_me.active=%u\n", r.w.collar->find_me().active() ? 1u : 0u);
+  printf("acks=%u\n", static_cast<unsigned>(r.http.count("/v1/bridge/commands/")));
+  if (first != nullptr) printf("ack[0].path=%s body=%s\n", first->path.c_str(), first->body.c_str());
+  if (second != nullptr) printf("ack[1].path=%s body=%s\n", second->path.c_str(), second->body.c_str());
+
+  check(r.w.collar->stats().commands_executed == 2, "inicio y detencion ejecutados");
+  check(!r.w.collar->find_me().active(), "el collar dejo de sonar");
+  check(r.http.count("/v1/bridge/commands/") == 2, "dos confirmaciones");
+  check(first != nullptr && first->path == "/v1/bridge/commands/cmd-start/ack" &&
+            first->body == "{\"result\":\"ok\"}",
+        "ACK del inicio");
+  check(second != nullptr && second->path == "/v1/bridge/commands/cmd-stop/ack" &&
+            second->body == "{\"result\":\"ok\"}",
+        "ACK de la detencion");
+  check(r.bridge.stats().cmds_acked == 2, "ambos comandos confirmados");
+}
+
+void run_unsupported_cloud_command() {
+  CloudRig r;
+  r.respond("{\"id\":\"cmd-bad\",\"dps\":{\"volumen\":3}}");
+  r.step(1000);
+
+  const HttpCall* ack = r.ack_call();
+  printf("scenario=unsupported_cloud_command\n");
+  printf("stats.cmds_received=%u\n", static_cast<unsigned>(r.bridge.stats().cmds_received));
+  printf("radio_tx_ok=%u\n", static_cast<unsigned>(r.w.unit->stats().radio_tx_ok));
+  printf("cmds_executed=%u\n", static_cast<unsigned>(r.w.collar->stats().commands_executed));
+  if (ack != nullptr) {
+    printf("ack.path=%s\n", ack->path.c_str());
+    printf("ack.body=%s\n", ack->body.c_str());
+  }
+
+  check(r.bridge.stats().cmds_received == 1, "comando recibido de la nube");
+  check(r.w.unit->stats().radio_tx_ok == 0, "sin envio LoRa");
+  check(r.w.collar->stats().commands_executed == 0, "nada ejecutado en el collar");
+  check(r.w.app.acks_pending() == 0, "sin ACK BLE de comando");
+  check(ack != nullptr && ack->path == "/v1/bridge/commands/cmd-bad/ack", "path exacto del ACK");
+  check(ack != nullptr && ack->body == "{\"result\":\"error\",\"detail\":\"comando no soportado\"}",
+        "detail de comando no soportado");
+  check(r.bridge.stats().cmds_acked == 1, "error confirmado en la nube");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -255,6 +399,10 @@ int main(int argc, char** argv) {
       {"cloud_bridge_smoke", run_cloud_bridge_smoke, "CLOUD BRIDGE SMOKE"},
       {"telemetry_uplink", run_telemetry_uplink, "TELEMETRY UPLINK"},
       {"find_me_acked", run_find_me_acked, "FIND ME ACKED"},
+      {"find_me_no_ack", run_find_me_no_ack, "FIND ME NO ACK"},
+      {"find_me_retry", run_find_me_retry, "FIND ME RETRY"},
+      {"find_me_stop", run_find_me_stop, "FIND ME STOP"},
+      {"unsupported_cloud_command", run_unsupported_cloud_command, "UNSUPPORTED CLOUD COMMAND"},
   };
   const Scenario* chosen = nullptr;
   for (size_t i = 0; i < sizeof(scenarios) / sizeof(scenarios[0]); ++i) {
@@ -263,7 +411,8 @@ int main(int argc, char** argv) {
   if (chosen == nullptr) {
     fprintf(stderr,
             "escenario desconocido: %s (disponibles: smoke, cloud_bridge_smoke, "
-            "telemetry_uplink, find_me_acked)\n",
+            "telemetry_uplink, find_me_acked, find_me_no_ack, find_me_retry, "
+            "find_me_stop, unsupported_cloud_command)\n",
             scenario != nullptr ? scenario : "(ninguno)");
     return 2;
   }

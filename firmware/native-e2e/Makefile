@@ -38,6 +38,10 @@ test: $(BIN)
 	@./$(BIN) --scenario cloud_bridge_smoke
 	@./$(BIN) --scenario telemetry_uplink
 	@./$(BIN) --scenario find_me_acked
+	@./$(BIN) --scenario find_me_no_ack
+	@./$(BIN) --scenario find_me_retry
+	@./$(BIN) --scenario find_me_stop
+	@./$(BIN) --scenario unsupported_cloud_command
 
 run: $(BIN)
 	@./$(BIN) --scenario $(SCENARIO)

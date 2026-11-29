@@ -44,9 +44,9 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** added `--scenario find_me_acked` with a three-response script (ingest `{}`, poll `{"id":"cmd-7","dps":{"find_me":10}}`, ack `{}`, then the default `{}`). It checks the BLE command, LoRa execution, active buzzer, real BLE ACK from the unit and the single confirmation POST.
   - **Verify:** `cmds_executed=1`, `ble.ack_notifies=1`, collar still sounding, `cmds_acked=1`, `ack.path=/v1/bridge/commands/cmd-7/ack`, `ack.body={"result":"ok"}`, `ack.status=200`. `cmds_when_ack_posted=1` proves no optimistic `ok` was sent before the collar ACK. Two runs are byte-identical.
 
-- [ ] **7. Failure and idempotency scenarios**
-  - **Change:** add `find_me_no_ack`, `find_me_retry`, `find_me_stop`, and `unsupported_cloud_command`. Cover timeout ACK, retry with one execution, stop command, and error ACK without LoRa send.
-  - **Verify:** all named scenarios pass with a fixed random seed.
+- [x] **7. Failure and idempotency scenarios**
+  - **Change:** added `find_me_no_ack`, `find_me_retry`, `find_me_stop` and `unsupported_cloud_command`, plus a shared `CloudRig` that stamps fake HTTP calls with simulated time. With the radio link cut, the unit retries and then reports `sin respuesta del collar`; when the link returns, the collar executes once despite four accepted LoRa TX attempts. A stop command cancels the buzzer and both commands are acknowledged. An unsupported DPS is rejected without any LoRa send.
+  - **Verify:** all four named scenarios pass with `srand(2024)`, are byte-identical across two runs each, and run under ASan/UBSan via `make test`. Evidence includes exact ACK paths/bodies, `radio_tx_ok=4` for the retry, `commands_repeated=0`, and `cmds_executed=0` for the unsupported command.
 
 - [ ] **8. Contract-checking FakeCloud**
   - **Change:** replace ad-hoc scripted responses with a small `FakeCloud` that validates method, path, and body for `/v1/ingest`, `/v1/bridge/commands?wait=0`, and `/v1/bridge/commands/{id}/ack`.
