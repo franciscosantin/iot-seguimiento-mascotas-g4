@@ -52,9 +52,9 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** replaced `fake_http.h` and its scripted response list with harness-owned `fake_cloud.h`. `FakeCloud` validates method, exact path and body for `/v1/ingest`, `/v1/bridge/commands?wait=0` and `/v1/bridge/commands/{id}/ack`, serves only queued commands, and records call times, statuses and violations. Scenarios now enqueue just the command payloads; any violation increments a global counter that fails the whole run. `--inject-bad-request` is a manual negative control, not part of `make test`.
   - **Verify:** all eight scenarios pass under ASan/UBSan and two full `make test` runs are byte-identical. The negative control emits `CONTRACT VIOLATION call=0 detail=path desconocido` and exits 1 with `1 VIOLACIONES DE CONTRATO`, even though the bridge retries and finishes the scenario. No token, URL or socket is involved; `firmware/dispositivo1/` and `firmware/dispositivo2/` remain untouched.
 
-- [ ] **9. Evidence output**
-  - **Change:** add `--evidence <dir>`, writing a compact text/JSON record with scenario, simulated time, frame counts, HTTP calls/statuses, and final collar state.
-  - **Verify:** two runs with the same seed produce identical evidence except for the output path.
+- [x] **9. Evidence output**
+  - **Change:** added `--evidence <dir>`; it creates the directory if needed and writes one compact `<scenario>.json` per run. Each record has scenario, result, simulated time, frame counters (radio TX/rx/rejected and BLE ACKs), final collar state and counters, cloud counters, contract violations, and every HTTP call with method, path, simulated `at_ms`, status and escaped body. Scenario functions capture the snapshot before their local objects go out of scope; HTTP timestamps are now stamped in the bridge/find-me scenarios too.
+  - **Verify:** all eight files parse as JSON, and two full runs into different directories are byte-identical (`diff -r` clean). The negative control writes `result:"fail"` with `contract_violations:1` and the malformed `/v1/ingest?malformed=1` call at status 400, then exits 1. No wall-clock time or output path is written into the evidence.
 
 - [ ] **10. Make/CI target**
   - **Change:** add `make -C firmware/native-e2e test`, running all scenarios with `-fsanitize=address,undefined`. Add a Windows `test.ps1` equivalent later if needed.

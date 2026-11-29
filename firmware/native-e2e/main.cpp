@@ -1,10 +1,19 @@
 // Runner nativo del harness punta a punta. Sin Unity, sin Arduino, sin red.
 // Cada escenario imprime hechos deterministas y termina con OK o con un conteo de fallos.
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
+
+#include <fstream>
 #include <string>
+#include <vector>
 
 #include "fake_cloud.h"
 #include "world.h"
@@ -28,6 +37,182 @@ void check(bool ok, const char* what) {
     printf("FAIL %s\n", what);
     ++failures;
   }
+}
+
+// ---- Evidencia: un JSON compacto por escenario, sin reloj de pared ni rutas ----
+struct EvidenceHttp {
+  HttpMethod method;
+  std::string path;
+  std::string body;
+  uint32_t at_ms;
+  int status;
+};
+
+struct Evidence {
+  std::string scenario;
+  bool ok = false;
+  uint32_t simulated_ms = 0;
+  uint32_t radio_tx_ok = 0;
+  uint32_t radio_tx_failed = 0;
+  uint32_t rx_frames = 0;
+  uint32_t rx_rejected = 0;
+  uint32_t ble_ack_notifies = 0;
+  uint32_t telemetry_sent = 0;
+  uint32_t acks_sent = 0;
+  uint32_t commands_executed = 0;
+  uint32_t commands_repeated = 0;
+  uint32_t find_me_active = 0;
+  uint32_t reports_ok = 0;
+  uint32_t reports_rejected = 0;
+  uint32_t http_failures = 0;
+  uint32_t cmds_received = 0;
+  uint32_t cmds_acked = 0;
+  uint32_t contract_violations = 0;
+  std::vector<EvidenceHttp> http;
+};
+
+Evidence g_evidence;
+
+void capture_evidence(World& w, const FakeCloud* http, const CloudBridge* bridge) {
+  const CollarStats& cs = w.collar->stats();
+  const UnitStats& us = w.unit->stats();
+
+  g_evidence.simulated_ms = w.now;
+  g_evidence.radio_tx_ok = us.radio_tx_ok;
+  g_evidence.radio_tx_failed = us.radio_tx_failed;
+  g_evidence.rx_frames = us.rx_frames;
+  g_evidence.rx_rejected = us.rx_rejected;
+  g_evidence.ble_ack_notifies = w.app.ack_notifies();
+  g_evidence.telemetry_sent = cs.telemetry_sent;
+  g_evidence.acks_sent = cs.acks_sent;
+  g_evidence.commands_executed = cs.commands_executed;
+  g_evidence.commands_repeated = cs.commands_repeated;
+  g_evidence.find_me_active = w.collar->find_me().active() ? 1u : 0u;
+  g_evidence.contract_violations = static_cast<uint32_t>(g_contract_violations);
+
+  if (bridge != nullptr) {
+    const CloudStats& bs = bridge->stats();
+    g_evidence.reports_ok = bs.reports_ok;
+    g_evidence.reports_rejected = bs.reports_rejected;
+    g_evidence.http_failures = bs.http_failures;
+    g_evidence.cmds_received = bs.cmds_received;
+    g_evidence.cmds_acked = bs.cmds_acked;
+  }
+
+  g_evidence.http.clear();
+  if (http != nullptr) {
+    for (size_t i = 0; i < http->calls.size(); ++i) {
+      const HttpCall& c = http->calls[i];
+      EvidenceHttp e = {c.method, c.path, c.body, c.at_ms, c.status};
+      g_evidence.http.push_back(e);
+    }
+  }
+}
+
+std::string json_escape(const std::string& s) {
+  std::string out;
+  for (size_t i = 0; i < s.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(s[i]);
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default:
+        if (c < 0x20) {
+          char b[8];
+          snprintf(b, sizeof(b), "\\u%04x", static_cast<unsigned>(c));
+          out += b;
+        } else {
+          out += static_cast<char>(c);
+        }
+    }
+  }
+  return out;
+}
+
+const char* method_name(HttpMethod m) { return m == HttpMethod::Get ? "GET" : "POST"; }
+
+void append_number(std::string* out, const char* key, uint32_t value) {
+  char b[64];
+  snprintf(b, sizeof(b), "\"%s\":%lu", key, static_cast<unsigned long>(value));
+  *out += b;
+}
+
+std::string evidence_json(const Evidence& e) {
+  std::string s = "{";
+  s += "\"scenario\":\"" + json_escape(e.scenario) + "\",";
+  s += std::string("\"result\":\"") + (e.ok ? "ok" : "fail") + "\",";
+  append_number(&s, "simulated_ms", e.simulated_ms);
+
+  s += ",\"frames\":{";
+  append_number(&s, "radio_tx_ok", e.radio_tx_ok);
+  s += ",";
+  append_number(&s, "radio_tx_failed", e.radio_tx_failed);
+  s += ",";
+  append_number(&s, "rx_frames", e.rx_frames);
+  s += ",";
+  append_number(&s, "rx_rejected", e.rx_rejected);
+  s += ",";
+  append_number(&s, "ble_ack_notifies", e.ble_ack_notifies);
+  s += "}";
+
+  s += ",\"collar\":{";
+  append_number(&s, "telemetry_sent", e.telemetry_sent);
+  s += ",";
+  append_number(&s, "acks_sent", e.acks_sent);
+  s += ",";
+  append_number(&s, "commands_executed", e.commands_executed);
+  s += ",";
+  append_number(&s, "commands_repeated", e.commands_repeated);
+  s += ",";
+  append_number(&s, "find_me_active", e.find_me_active);
+  s += "}";
+
+  s += ",\"cloud\":{";
+  append_number(&s, "reports_ok", e.reports_ok);
+  s += ",";
+  append_number(&s, "reports_rejected", e.reports_rejected);
+  s += ",";
+  append_number(&s, "http_failures", e.http_failures);
+  s += ",";
+  append_number(&s, "cmds_received", e.cmds_received);
+  s += ",";
+  append_number(&s, "cmds_acked", e.cmds_acked);
+  s += "}";
+
+  s += ",";
+  append_number(&s, "contract_violations", e.contract_violations);
+  s += ",\"http\":[";
+  for (size_t i = 0; i < e.http.size(); ++i) {
+    if (i != 0) s += ",";
+    const EvidenceHttp& c = e.http[i];
+    s += "{\"method\":\"" + std::string(method_name(c.method)) + "\",\"path\":\"";
+    s += json_escape(c.path) + "\",\"at_ms\":";
+    char b[32];
+    snprintf(b, sizeof(b), "%lu", static_cast<unsigned long>(c.at_ms));
+    s += b;
+    s += ",\"status\":";
+    snprintf(b, sizeof(b), "%d", c.status);
+    s += b;
+    s += ",\"body\":\"" + json_escape(c.body) + "\"}";
+  }
+  s += "]}";
+  return s;
+}
+
+bool write_evidence(const std::string& dir, const std::string& scenario) {
+#ifdef _WIN32
+  if (_mkdir(dir.c_str()) != 0 && errno != EEXIST) return false;
+#else
+  if (mkdir(dir.c_str(), 0777) != 0 && errno != EEXIST) return false;
+#endif
+  const std::string path = dir + "/" + scenario + ".json";
+  std::ofstream f(path.c_str(), std::ios::out | std::ios::trunc);
+  if (!f) return false;
+  f << evidence_json(g_evidence) << "\n";
+  return f.good();
 }
 
 bool json_u32(const std::string& s, const char* key, unsigned* out) {
@@ -115,6 +300,7 @@ void run_smoke() {
   check(result == kBleResultOk, "resultado del ACK");
   check(w.collar->find_me().active(), "el collar suena");
   check(w.collar->stats().commands_executed == 1, "comando ejecutado una sola vez");
+  capture_evidence(w, nullptr, nullptr);
 }
 
 void run_cloud_bridge_smoke() {
@@ -130,7 +316,10 @@ void run_cloud_bridge_smoke() {
   check(bridge.enabled(), "puente activo");
   check(w.app.connected(), "celular conectado por el puente");
 
-  w.run(100);
+  for (uint32_t t = 0; t < 100; t += 10) {
+    http.clock_ms = w.now + 10;  // World::run(10) avanza el reloj antes de tickear
+    w.run(10);
+  }
 
   printf("scenario=cloud_bridge_smoke\n");
   printf("bridge.enabled=%u\n", bridge.enabled() ? 1u : 0u);
@@ -145,6 +334,7 @@ void run_cloud_bridge_smoke() {
   check(bridge.stats().reports_ok == 1, "reporte aceptado por la nube");
   check(bridge.stats().http_failures == 0, "sin fallos HTTP");
   check(out.has("nube: reporte seq="), "log del reporte");
+  capture_evidence(w, &http, &bridge);
 }
 
 void run_telemetry_uplink() {
@@ -202,6 +392,7 @@ void run_telemetry_uplink() {
     prev_at = c->at_ms;
   }
   check(bridge.stats().reports_ok == n, "todos los reportes aceptados");
+  capture_evidence(w, &http, &bridge);
 }
 
 void run_find_me_acked() {
@@ -219,6 +410,7 @@ void run_find_me_acked() {
   uint32_t cmds_when_ack_posted = 0;
   size_t seen_ack_calls = 0;
   for (uint32_t t = 0; t < 300; t += 10) {
+    http.clock_ms = w.now + 10;  // World::run(10) avanza el reloj antes de tickear
     w.run(10);
     const size_t acks = http.count("/v1/bridge/commands/");
     if (acks > seen_ack_calls) {
@@ -262,6 +454,7 @@ void run_find_me_acked() {
     check(cmds_when_ack_posted >= 1, "no se confirma ok antes del ACK del collar");
   }
   check(bridge.stats().cmds_acked == 1, "comando confirmado en la nube");
+  capture_evidence(w, &http, &bridge);
 }
 
 void run_find_me_no_ack() {
@@ -289,6 +482,7 @@ void run_find_me_no_ack() {
     check(ack->body == "{\"result\":\"error\",\"detail\":\"sin respuesta del collar\"}",
           "detail de sin respuesta");
   }
+  capture_evidence(r.w, &r.http, &r.bridge);
 }
 
 void run_find_me_retry() {
@@ -315,6 +509,7 @@ void run_find_me_retry() {
   check(r.w.collar->stats().commands_repeated == 0, "sin reejecuciones");
   check(ack != nullptr && ack->body == "{\"result\":\"ok\"}", "ACK ok tras el reintento");
   check(r.bridge.stats().cmds_acked == 1, "comando confirmado en la nube");
+  capture_evidence(r.w, &r.http, &r.bridge);
 }
 
 void run_find_me_stop() {
@@ -342,6 +537,7 @@ void run_find_me_stop() {
             second->body == "{\"result\":\"ok\"}",
         "ACK de la detencion");
   check(r.bridge.stats().cmds_acked == 2, "ambos comandos confirmados");
+  capture_evidence(r.w, &r.http, &r.bridge);
 }
 
 void run_unsupported_cloud_command() {
@@ -367,6 +563,7 @@ void run_unsupported_cloud_command() {
   check(ack != nullptr && ack->body == "{\"result\":\"error\",\"detail\":\"comando no soportado\"}",
         "detail de comando no soportado");
   check(r.bridge.stats().cmds_acked == 1, "error confirmado en la nube");
+  capture_evidence(r.w, &r.http, &r.bridge);
 }
 
 }  // namespace
@@ -374,15 +571,21 @@ void run_unsupported_cloud_command() {
 int main(int argc, char** argv) {
   g_contract_violations = 0;
   g_inject_bad_request = false;
+  g_evidence = Evidence();
 
   const char* scenario = nullptr;
+  std::string evidence_dir;
   for (int i = 1; i < argc; ++i) {
     if (strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) {
       scenario = argv[++i];
     } else if (strcmp(argv[i], "--inject-bad-request") == 0) {
       g_inject_bad_request = true;  // control negativo: verificar que el contrato rompe el run
+    } else if (strcmp(argv[i], "--evidence") == 0 && i + 1 < argc) {
+      evidence_dir = argv[++i];
     } else {
-      fprintf(stderr, "uso: %s --scenario <nombre> [--inject-bad-request]\n", argv[0]);
+      fprintf(stderr,
+              "uso: %s --scenario <nombre> [--inject-bad-request] [--evidence <dir>]\n",
+              argv[0]);
       return 2;
     }
   }
@@ -414,11 +617,19 @@ int main(int argc, char** argv) {
     return 2;
   }
 
+  g_evidence.scenario = scenario;
   chosen->run();
   if (g_contract_violations != 0) {
     printf("%d VIOLACIONES DE CONTRATO\n", g_contract_violations);
     failures += g_contract_violations;
   }
+
+  g_evidence.ok = failures == 0;
+  if (!evidence_dir.empty() && !write_evidence(evidence_dir, scenario)) {
+    printf("FAIL evidencia\n");
+    ++failures;
+  }
+
   if (failures != 0) {
     printf("%d CHECKS FALLIDOS\n", failures);
     return 1;
