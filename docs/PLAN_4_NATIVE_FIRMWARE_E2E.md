@@ -20,13 +20,13 @@ Working checklist for the end-to-end test plan based on native firmware logic an
 
 ## Steps
 
-- [ ] **1. Baseline and boundary map**
+- [x] **1. Baseline and boundary map**
   - **Change:** no code. Confirm `make -C firmware/dispositivo1 test` and `make -C firmware/dispositivo2 test` pass.
-  - **Verify:** both suites pass and the boundary map above is accepted.
+  - **Verify:** dispositivo2 passes 24 suites; dispositivo1 passes all pure suites plus the 15-test cross-suite. The full `make test` in dispositivo1 is still blocked by a pre-existing missing PlatformIO dependency: `build/check_main` needs `TinyGPS++.h` and `pio` is not installed here. The Windows `test.ps1` already skips that target when the dependency is absent. Not changed in this plan.
 
-- [ ] **2. Extract reusable native world**
-  - **Change:** move `World` from `firmware/dispositivo1/test/test_e2e_unit/test_main.cpp` into `firmware/native-e2e/world.{h,cpp}`. Keep `test_e2e_unit` as a thin consumer.
-  - **Verify:** the existing `test_e2e_unit` still passes with unchanged behavior.
+- [x] **2. Add harness-owned native world**
+  - **Change:** added `firmware/native-e2e/world.{h,cpp}` as the harness's own copy of the collar + unit + two `RadioSim` + `BleSim` glue. `firmware/dispositivo1/` and `firmware/dispositivo2/` remain untouched: the original 15-test cross-suite stays intact as a regression oracle. The duplication is deliberate — the harness world must grow to include the cloud bridge, `FakeCloud` and evidence output without dragging the legacy suite along. Methods return `bool` instead of calling Unity, so the runner has no dependency on the test shim's per-translation-unit state.
+  - **Verify:** the untouched `test_e2e_unit` still passes all 15 tests and all 6 pure dispositivo1 suites pass; `native-e2e/world.cpp` compiles standalone with the same protocol include paths and ASan/UBSan flags.
 
 - [ ] **3. Add smoke runner**
   - **Change:** add `firmware/native-e2e/main.cpp` with `--scenario smoke`. Boot collar + unit, run 1 second of simulated time, and print telemetry fix, battery, online state, and BLE ACK facts.
