@@ -17,3 +17,8 @@ node_modules/
 .idea/
 .vscode/
 *.swp
+
+/playwright-report/
+/test-results/
+/e2e/.evidence/
+/frontend/.next-e2e/

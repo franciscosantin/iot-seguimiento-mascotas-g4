@@ -3,6 +3,9 @@ import { validateEnv } from './env.validation.js';
 const valid = {
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
   JWT_SECRET: 'a'.repeat(32),
+  OVENBIRD_URL: 'https://iotplatform.ovenbirdconsulting.com.ar',
+  OVENBIRD_CLIENT_ID: 'test-client-id',
+  OVENBIRD_CLIENT_SECRET: 'test-client-secret',
 };
 
 describe('validateEnv', () => {
@@ -26,9 +29,9 @@ describe('validateEnv', () => {
 
   describe('DATABASE_URL', () => {
     it('es obligatoria', () => {
-      expect(() =>
-        validateEnv({ ...valid, DATABASE_URL: undefined }),
-      ).toThrow(/DATABASE_URL/);
+      expect(() => validateEnv({ ...valid, DATABASE_URL: undefined })).toThrow(
+        /DATABASE_URL/,
+      );
     });
 
     it('tiene que ser una URL de PostgreSQL', () => {
@@ -70,6 +73,55 @@ describe('validateEnv', () => {
     it('rechaza un valor no numérico', () => {
       expect(() => validateEnv({ ...valid, JWT_EXPIRES_IN: '1h' })).toThrow(
         /JWT_EXPIRES_IN/,
+      );
+    });
+  });
+
+  describe('OVENBIRD_URL', () => {
+    it('es obligatoria', () => {
+      expect(() => validateEnv({ ...valid, OVENBIRD_URL: undefined })).toThrow(
+        /OVENBIRD_URL/,
+      );
+    });
+
+    it('tiene que ser una URL http(s)://', () => {
+      expect(() =>
+        validateEnv({ ...valid, OVENBIRD_URL: 'ftp://example.com' }),
+      ).toThrow(/OVENBIRD_URL/);
+    });
+  });
+
+  describe('OVENBIRD_CLIENT_ID y OVENBIRD_CLIENT_SECRET', () => {
+    it('rechaza OVENBIRD_CLIENT_ID ausente o vacío', () => {
+      expect(() => validateEnv({ ...valid, OVENBIRD_CLIENT_ID: '' })).toThrow(
+        /OVENBIRD_CLIENT_ID/,
+      );
+    });
+
+    it('rechaza OVENBIRD_CLIENT_SECRET ausente o vacío', () => {
+      expect(() =>
+        validateEnv({ ...valid, OVENBIRD_CLIENT_SECRET: '' }),
+      ).toThrow(/OVENBIRD_CLIENT_SECRET/);
+    });
+  });
+
+  describe('FIND_ME_TTL_S', () => {
+    it('usa 330 segundos cuando no está definido', () => {
+      expect(validateEnv(valid).FIND_ME_TTL_S).toBe(330);
+    });
+
+    it('lo convierte a número', () => {
+      expect(
+        validateEnv({ ...valid, FIND_ME_TTL_S: '120' }).FIND_ME_TTL_S,
+      ).toBe(120);
+    });
+
+    it('rechaza valores fuera de rango', () => {
+      expect(() => validateEnv({ ...valid, FIND_ME_TTL_S: '0' })).toThrow(
+        /FIND_ME_TTL_S/,
+      );
+      expect(() => validateEnv({ ...valid, FIND_ME_TTL_S: '4000' })).toThrow(
+        /FIND_ME_TTL_S/,
       );
     });
   });

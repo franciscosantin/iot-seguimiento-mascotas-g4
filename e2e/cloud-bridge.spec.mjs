@@ -1,0 +1,74 @@
+import { expect, test } from "@playwright/test";
+import { loadEvidence } from "./evidence.mjs";
+
+const evidence = loadEvidence();
+const runId = Date.now();
+const email = `e2e-${runId}@example.com`;
+const petName = `Luna E2E ${runId}`;
+const password = "secreto123";
+
+test("native evidence drives the map, live status and find-me ACK in HTTP mode", async ({
+  page,
+}) => {
+  const browserRequests = [];
+  page.on("request", (request) => browserRequests.push(request.url()));
+
+  await page.goto("/register");
+  await page.getByLabel("Nombre").fill("E2E Ana");
+  await page.getByLabel("Correo electrónico").fill(email);
+  await page.getByLabel("Contraseña").fill(password);
+  await page.getByRole("button", { name: "Crear cuenta" }).click();
+  await expect(page).toHaveURL(/\/dashboard\/?$/);
+
+  const session = (await page.context().cookies()).find(
+    (cookie) => cookie.name === "iot-seguimiento-mascotas.session",
+  );
+  expect(session).toBeDefined();
+  expect(session.httpOnly).toBe(true);
+
+  const petResponse = await page.request.post("/api/v1/pets", {
+    data: { name: petName, species: "dog" },
+  });
+  expect(petResponse.status()).toBe(201);
+  const pet = await petResponse.json();
+
+  const linkResponse = await page.request.put(
+    `/api/v1/pets/${pet.id}/device`,
+    { data: { deviceId: evidence.deviceId } },
+  );
+  expect(linkResponse.status()).toBe(200);
+
+  await page.goto("/dashboard/mapa");
+  await expect(page.getByRole("heading", { name: "Mapa en vivo" })).toBeVisible();
+  await page.getByRole("button", { name: petName, exact: true }).click();
+  await expect(
+    page.locator(`.leaflet-marker-icon[title="${evidence.deviceName}"]`),
+  ).toHaveCount(1);
+  await expect(page.locator(".ob-badge-online")).toContainText("En línea");
+  await expect(page.locator(".ob-battery")).toContainText(
+    String(evidence.batteryPct),
+  );
+
+  await page.goto(`/dashboard/pets/${pet.id}`);
+  await expect(page.getByRole("heading", { name: "Buscar mascota" })).toBeVisible();
+  await page.getByRole("button", { name: "Enviar comando" }).click();
+  await expect(
+    page.getByText("Comando enviado. Esperando confirmación del collar…"),
+  ).toBeVisible();
+
+  const ackResponse = await page.request.post(
+    `http://127.0.0.1:4101/__test/commands/${evidence.commandId}/ack`,
+  );
+  expect(ackResponse.status()).toBe(200);
+  expect(await ackResponse.json()).toMatchObject({
+    commandId: evidence.commandId,
+    status: "acked",
+    source: evidence.scenario,
+    atMs: evidence.ackAtMs,
+  });
+  await expect(page.getByText("El collar confirmó el comando.")).toBeVisible();
+
+  expect(
+    browserRequests.some((url) => url.includes("127.0.0.1:3101")),
+  ).toBe(false);
+});

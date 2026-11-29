@@ -2,9 +2,7 @@
 
 ## Backend (NestJS)
 
-API REST del grupo bajo `/api/v1`, según el contrato común de [`docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md`](docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md) y la extensión de la variante en [`docs/EXTENSION_GRUPO_4.md`](docs/EXTENSION_GRUPO_4.md).
-
-> Esta sección cubre la base del servidor, la base de datos, la autenticación y las mascotas. La integración con Ovenbird (dispositivos, mapa y `find-me`) se documenta acá cuando esté integrada.
+API REST del grupo bajo `/api/v1`, según el contrato común de [`docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md`](docs/ESPECIFICACION_INTEROPERABILIDAD_COMPLETA.md) y la extensión de la variante `find-and-guide` en [`docs/EXTENSION_GRUPO_4.md`](docs/EXTENSION_GRUPO_4.md).
 
 ### Requisitos
 
@@ -36,9 +34,14 @@ Se definen en `backend/.env` (no se sube al repositorio). `backend/.env.example`
 | `DATABASE_URL` | Conexión a PostgreSQL | `postgresql://pets:pets@localhost:5432/pets` |
 | `JWT_SECRET` | Clave para firmar los tokens de sesión, mínimo 32 caracteres | — |
 | `JWT_EXPIRES_IN` | Vigencia del token, en segundos | `3600` |
-| `OVENBIRD_URL`, `OVENBIRD_CLIENT_ID`, `OVENBIRD_CLIENT_SECRET`, `FIND_ME_TTL_S` | Integración con Ovenbird IoT Cloud | ver `.env.example` |
+| `OVENBIRD_URL` | Endpoint de la Cloud API de Ovenbird (solo servidor) | `https://iotplatform.ovenbirdconsulting.com.ar` |
+| `OVENBIRD_CLIENT_ID` | Identificador del proyecto en Ovenbird (solo servidor) | — |
+| `OVENBIRD_CLIENT_SECRET` | Clave secreta del proyecto en Ovenbird (solo servidor) | — |
+| `FIND_ME_TTL_S` | Vigencia del comando `find_me` en Ovenbird, en segundos (`1..3600`) | `330` |
 
-`PORT`, `DATABASE_URL`, `JWT_SECRET` y `JWT_EXPIRES_IN` se validan al arrancar: si falta alguna o tiene un valor inválido, el servidor no inicia y el mensaje indica cuál.
+Todas las variables se validan al arrancar (`src/common/config/env.validation.ts`): si falta alguna obligatoria o tiene un valor inválido, el servidor no inicia y el mensaje indica cuál.
+
+> **Ovenbird `allowedOrigins`:** en el proyecto de Ovenbird Cloud deben estar registrados los orígenes del frontend (`http://localhost:3000`, `http://localhost:3001` y URLs de despliegue) para que `@ovenbird/react` funcione en pruebas locales y cruzadas con otros grupos.
 
 ### Base de datos
 
@@ -72,7 +75,14 @@ El usuario y la clave `pets` del `docker-compose.yml` son valores de desarrollo 
 | `POST /api/v1/pets` | Bearer | Alta de mascota |
 | `GET /api/v1/pets/{petId}` | Bearer | Detalle |
 | `PATCH /api/v1/pets/{petId}` | Bearer | Edición parcial |
-| `DELETE /api/v1/pets/{petId}` | Bearer | Baja |
+| `DELETE /api/v1/pets/{petId}` | Bearer | Baja (desvincula collar y borra comandos asociados) |
+| `POST /api/v1/pairing-codes` | Bearer | Genera código de emparejamiento en Ovenbird (10 min) |
+| `GET /api/v1/devices` | Bearer | Listado paginado de collares propios y libres en ventana de 10 min |
+| `PUT /api/v1/pets/{petId}/device` | Bearer | Vincula un collar de Ovenbird a una mascota (`409` en conflictos, idempotente) |
+| `DELETE /api/v1/pets/{petId}/device` | Bearer | Desvincula el collar de una mascota |
+| `POST /api/v1/embed-token` | Bearer | Emite token de corta duración para `@ovenbird/react` (`1..50` dispositivos) |
+| `POST /api/v1/pets/{petId}/find-me` | Bearer | *(Variante `find-and-guide`)* Envía comando asíncrono `find_me` (`202 Accepted`) |
+| `GET /api/v1/pets/{petId}/commands/{commandId}` | Bearer | *(Variante `find-and-guide`)* Consulta estado de un comando `find_me` |
 
 ### Estructura
 
@@ -82,8 +92,12 @@ backend/
 ├── src/
 │   ├── common/        configuración, errores RFC 9457, paginación y guard JWT
 │   ├── database/      conexión a PostgreSQL (PrismaService)
+│   ├── ovenbird/      integración @ovenbird/node y traducción de errores
 │   ├── auth/          registro, login y perfil
 │   ├── pets/          mascotas
+│   ├── devices/       códigos de emparejamiento, listado y vínculo de collares
+│   ├── embed/         tokens de embebido para el mapa
+│   ├── find-me/       variante find-and-guide (comandos find_me y estado)
 │   └── capabilities/  anuncio de la variante
 └── test/              pruebas de punta a punta
 ```
@@ -93,17 +107,17 @@ Cada módulo de dominio se organiza en tres capas: **controller** (rutas HTTP y 
 ### Decisiones de diseño y requisitos no funcionales
 
 - **Modularidad.** Un módulo NestJS por dominio y tres capas por módulo, cada una con una sola responsabilidad.
-- **Independencia.** El acceso a la base está aislado en los repositorios: son las únicas clases que conocen Prisma. Los servicios se prueban con el repositorio simulado, y la herramienta de base de datos puede reemplazarse sin tocar las reglas de negocio.
-- **Acceso.** Autenticación con JWT firmado. El usuario sale siempre del token, nunca del cuerpo ni de la URL. Las consultas de mascotas llevan el dueño en el filtro, y un recurso ajeno responde `404 PET_NOT_FOUND` igual que uno inexistente, para no revelar que existe.
-- **Protección de la información.** Las contraseñas se guardan con bcrypt (hash con sal por usuario) y nunca se devuelven ni se registran. El login responde lo mismo ante un email inexistente y ante una contraseña incorrecta.
+- **Independencia.** El acceso a la base está aislado en los repositorios (únicas clases que conocen Prisma) y la comunicación con Ovenbird IoT Cloud está centralizada en `src/ovenbird/` vía `@ovenbird/node`. Los servicios se prueban con repositorios y SDK simulados.
+- **Acceso.** Autenticación con JWT firmado. El usuario sale siempre del token, nunca del cuerpo ni de la URL. Las consultas de mascotas, dispositivos, tokens de embebido y comandos validan estrictamente la pertenencia al usuario; un `petId` ajeno responde `404 PET_NOT_FOUND` para no revelar existencia, y en `GET /devices` los collares libres se filtran por la ventana de 10 minutos de los códigos generados por ese usuario.
+- **Protección de la información.** Las contraseñas se guardan con bcrypt (hash con sal por usuario) y nunca se devuelven ni se registran. El login responde lo mismo ante un email inexistente y ante una contraseña incorrecta. Las credenciales de Ovenbird permanecen únicamente en el servidor; el frontend solo recibe tokens de embebido de alcance acotado.
 - **Entradas no confiables.** Todos los cuerpos y parámetros se validan con DTO. Los campos desconocidos se descartan sin rechazar el pedido, para aceptar frontends de otros grupos.
-- **Secretos.** Solo en variables de entorno validadas al arrancar. `.env` está fuera del repositorio.
+- **Secretos.** Solo en variables de entorno validadas al arrancar. `.env` está fuera del repositorio y nunca se registran secretos ni detalles internos de autenticación de Ovenbird.
 - **Integridad.** La unicidad del email y del dispositivo vinculado la garantiza la base de datos, no solo el código: dos pedidos simultáneos no pueden duplicarlos.
-- **Manejo de errores.** Todas las respuestas de error usan RFC 9457 (`application/problem+json`) con un `code` estable. Un error inesperado devuelve un mensaje genérico y el detalle queda solo en el registro del servidor.
-- **Recuperación.** Si la base de datos no está disponible, las rutas que la usan responden un error genérico, el resto sigue funcionando y el servicio se recupera solo cuando la base vuelve.
-- **Configurabilidad.** Puerto, base de datos y parámetros de los tokens se cambian por variables de entorno, sin tocar el código.
-- **Verificabilidad.** Pruebas unitarias de los servicios y pruebas de punta a punta contra PostgreSQL real, incluidas las de aislamiento entre usuarios.
-- **Interoperabilidad.** Prefijo `/api/v1`, CORS habilitado, modelos y códigos HTTP del contrato común, y `GET /capabilities` para que un frontend ajeno oculte lo que no conoce.
+- **Manejo de errores.** Todas las respuestas de error usan RFC 9457 (`application/problem+json`) con un `code` estable. Los errores de `@ovenbird/node` se traducen (`404`, `422`, `429`, y `502`/`503` genérico para fallas de autenticación, red o `5xx` de la plataforma) sin filtrar detalles internos.
+- **Recuperación.** Si la base de datos o Ovenbird no están disponibles temporalmente, el SDK reintenta fallas transitorias y las rutas responden `503` de forma controlada; el servicio se recupera automáticamente cuando vuelve la disponibilidad.
+- **Configurabilidad.** Puerto, base de datos, parámetros de JWT, credenciales de Ovenbird y `FIND_ME_TTL_S` se cambian por variables de entorno, sin tocar el código.
+- **Verificabilidad.** Pruebas unitarias con Jest de todos los servicios y del traductor de errores, pruebas de punta a punta contra PostgreSQL real (incluyendo aislamiento entre usuarios y verificación del esquema OpenAPI), y validación contra el dispositivo virtual de Ovenbird.
+- **Interoperabilidad.** Prefijo `/api/v1`, CORS habilitado, modelos y códigos HTTP del contrato común, `GET /capabilities` y etiqueta OpenAPI `x-variant: "find-and-guide"` para que un frontend ajeno oculte lo que no conoce.
 - **Pruebas con Jest.** Es lo que pide la consigna. Como el proyecto es ESM (así lo genera NestJS 12), los scripts corren Jest con la opción `--experimental-vm-modules` de Node.
 
 
@@ -267,8 +281,12 @@ Poner `CLOUD_SIM 1` en `config.h`. En Swagger de la plataforma, con las credenci
 **5. Probar con el collar de otro grupo**
 Poner el `DEV_ID` del otro collar en `config.h`. La consola imprime la trama que la unidad envía (`trama (hex): ...`) y `tools/make_frame.py` genera tramas sin Wokwi.
 
+**6. Smoke real del puente contra Ovenbird Cloud**
+`npm run test:real-cloud` (requiere `libcurl` y las credenciales `OVENBIRD_*` en `backend/.env`). El propio script obtiene un `bridgeToken` descartable con `/v1/auth/token` → `/v1/pairing/codes` → `/v1/app/pair`, corre `cloud_bridge_smoke` y `telemetry_uplink` con el adaptador `IHttp` nativo, compara la historia de la nube con la evidencia y borra el dispositivo al terminar. El token vive solo en el entorno del proceso, no se imprime ni se guarda. Termina con `REAL CLOUD SMOKE OK`.
+
 ## Limitaciones
 
 - **Hardware real sin validar:** `radio_sx1278.cpp` (LoRa) y `ble_nimble.cpp` (BLE) solo se verificó que compilan. No hubo placa, y la consigna indica que el BLE se prueba en placa real.
 - **Wokwi no simula Bluetooth:** el puente a Ovenbird sustituye a la app. Es solo simulación y el firmware real no lo lleva.
 - **Collar simulado a mano:** en Wokwi el collar se simula con la consola (`tel`, `ack`). No se pudo unir en un mismo proyecto con el collar del dispositivo 1.
+- **Smoke real parcial:** contra la nube real solo se verifican ingest y polling de comandos. No se inyectan comandos `find_me` reales (sus IDs los genera la plataforma): el ACK y los escenarios de falla siguen cubiertos por `FakeCloud`. Tampoco se prueba la app cerrada de Ovenbird Smart, ni LoRa RF, ni el pegamento WiFi/TLS de ESP32.
