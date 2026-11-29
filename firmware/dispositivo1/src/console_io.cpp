@@ -21,7 +21,7 @@ void print_help() {
   Serial.println(F("  find <s>      FIND_ME: suena <s> segundos, 0 lo apaga (valido 0..60)"));
   Serial.println(F("  interval <s>  SET_INTERVAL: reporta cada <s> segundos (valido 5..3600)"));
   Serial.println(F("  req           REQUEST_TELEMETRY: ACK y telemetria con FW_VERSION"));
-  Serial.println(F("  rx <hex>      inyecta bytes crudos, por ejemplo un vector oficial"));
+  Serial.println(F("  <trama>       bytes en hexadecimal: los recibe como si llegaran por radio"));
   Serial.println(F("  status        estado y contadores"));
 }
 
@@ -36,7 +36,7 @@ void send_command(uint8_t code, uint8_t plen, uint16_t value) {
 
   uint8_t frame[ob::kMinFrameLen + 2];
   const size_t n = ob::encode_command(kDevId, c, frame, sizeof(frame));
-  diag_frame(F("RX"), frame, n);
+  diag_received(frame, n);
   g_radio->inject(frame, n);
 }
 
@@ -49,10 +49,12 @@ void execute(const ob::ConsoleCommand& cmd, uint32_t now_ms) {
     case ob::ConsoleKind::Interval: send_command(ob::kCmdSetInterval, 2, cmd.value); break;
     case ob::ConsoleKind::Request: send_command(ob::kCmdRequestTelemetry, 0, 0); break;
     case ob::ConsoleKind::Rx:
-      diag_frame(F("RX"), cmd.bytes, cmd.n);
+      diag_received(cmd.bytes, cmd.n);
       g_radio->inject(cmd.bytes, cmd.n);
       break;
-    case ob::ConsoleKind::Invalid: Serial.println(F("error: comando no reconocido. Escribi help.")); break;
+    case ob::ConsoleKind::Invalid:
+      Serial.println(F("error: no es un comando ni una trama en hexadecimal. Escribi help."));
+      break;
   }
 }
 

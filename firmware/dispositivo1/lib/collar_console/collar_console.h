@@ -27,13 +27,13 @@ class ConsoleLine {
 };
 
 // ---- Comandos ----
-//   help | status | find <s> | interval <s> | req | rx <bytes en hexadecimal>
+//   help | status | find <s> | interval <s> | req | <trama en hexadecimal>
 enum class ConsoleKind : uint8_t { Empty, Help, Status, Find, Interval, Request, Rx, Invalid };
 
 struct ConsoleCommand {
   ConsoleKind kind;
   uint16_t value;               // segundos de find / interval
-  uint8_t bytes[kConsoleRxMax]; // bytes de rx
+  uint8_t bytes[kConsoleRxMax]; // bytes de la trama
   uint8_t n;
 };
 

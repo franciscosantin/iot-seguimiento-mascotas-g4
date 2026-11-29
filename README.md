@@ -123,6 +123,92 @@ Cada módulo de dominio se organiza en tres capas: **controller** (rutas HTTP y 
 
 
 
+# Firmware — Dispositivo 1 (Collar: Arduino Nano + LoRa + GPS)
+
+Obtiene su posición, la transmite periódicamente a la unidad por LoRa y atiende sus comandos: hacer sonar el aviso, cambiar el intervalo de reporte y enviar una telemetría a pedido. Solo habla con la unidad: no tiene Bluetooth ni WiFi y no lleva credenciales.
+
+**Diseño:** la lógica está separada del hardware, para poder probarla en la PC y simular lo que no hay.
+- `lib/`: lógica pura, sin hardware (se prueba en la PC).
+- `src/`: la capa fina que toca la placa.
+
+## Módulos
+
+**lib/ (lógica)**
+- `crc16`, `bytes`, `frame_codec`, `frame_stream`: el protocolo LoRa (CRC, armado y validación de tramas, lectura desde un flujo de bytes). Es una copia del de la unidad, para que los dos armen y validen las tramas igual.
+- `radio`: interfaz `IRadio`, con tres versiones (consola, RadioSim y módulo real), para aislar el hardware.
+- `collar`: une todo el flujo en una sola llamada (`tick`): recibe comandos, envía el ACK y la telemetría periódica, y recupera la radio si falla.
+- `command_handler`: ejecuta los comandos de la unidad, valida sus rangos, arma el ACK y no repite una retransmisión.
+- `find_me`: el aviso. Decide cuánto dura, cuándo se apaga solo y el patrón intermitente.
+- `nmea_route`: GPS simulado. Genera sentencias NMEA recorriendo una ruta pregrabada.
+- `battery`: convierte la lectura analógica en porcentaje (apagado por defecto).
+- `collar_console`: consola por el monitor serie que simula la unidad.
+
+**src/ (hardware)**
+- `main.cpp`: une los puertos con la lógica. Modo consola, RadioSim o placa real.
+- `hw.cpp`: buzzer, LED, llave "GPS sin señal", batería y watchdog.
+- `gps.cpp`: pasa el NMEA (simulado o del NEO-6M) por TinyGPS++, la misma librería en los dos casos.
+- `radio_console.cpp`, `radio_serial.cpp`, `radio_sx1278.cpp`: las tres radios. Consola de texto, RadioSim (tramas crudas por el puerto serie) y módulo LoRa real (librería LoRa).
+- `console_io.cpp`, `diag.cpp`: consola y registros del monitor serie.
+
+## Decisiones según requisitos no funcionales
+
+- **Recuperación:** watchdog de 8 s, el máximo que permite el ATmega328P (la unidad usa 10 s en el ESP32). Si la radio falla se reinicia solo el módulo de radio, cada 5 s, hasta que vuelva a responder. No se reinicia el collar, porque el Nano no tiene estado que un reinicio deba limpiar (sin memoria dinámica ni pilas de red). Tras un reinicio por watchdog el collar vuelve a transmitir solo y lo avisa con la bandera `REINICIO` en sus 3 primeras tramas, así la unidad lo vuelve a ONLINE sin intervención.
+- **Estado seguro:** el aviso es finito: se apaga solo al vencer, tiene un tope de 60 s aunque el valor llegue mal, arranca apagado y un reinicio lo deja apagado. El intervalo configurado no se guarda: tras un reinicio vuelve a 10 s, igual que la unidad, que al ver `REINICIO` olvida el intervalo anterior.
+- **Estabilidad:** sin `malloc` ni `String`, buffers fijos, tiempos tolerantes al desborde del reloj (~49 días), lecturas de radio acotadas por vuelta. RAM medida: 53,6 % (consola) y 43,3 % (real).
+- **Integridad y trazabilidad:** cada trama recibida pasa los 7 controles de la especificación antes de ejecutarse, y al enviar se aplica la misma regla estricta que usa la unidad al recibir. Cada telemetría lleva su `SEQ`, que solo avanza si la trama salió. Cada ACK repite el `CMD_ID` y el código del comando que confirma.
+- **Tolerancia a fallas de enlace:** la telemetría no espera respuesta: una trama perdida se reemplaza por la siguiente. Sin señal de GPS se informa "sin fix" con la antigüedad de la última posición (`FIX_AGE`), nunca una posición vieja como actual. Un comando retransmitido por la unidad (mismo `CMD_ID`) recibe el mismo ACK sin ejecutarse otra vez.
+- **Entradas no confiables:** todo lo que llega por radio se valida (encabezado, largo, CRC, `DEV_ID`, rangos). Una trama inválida o para otro collar se descarta sin respuesta; un parámetro fuera de rango o un comando desconocido se contesta con un ACK de error. La consola también valida lo que se escribe.
+- **Secretos e identidad:** el collar no habla con la nube ni maneja credenciales. Su identidad es el `DEV_ID` (`0x0401`: grupo 4, collar 1) y solo atiende comandos dirigidos a él. Los registros no muestran coordenadas.
+- **Modularidad e independencia:** un módulo por responsabilidad. La lógica no incluye `Arduino.h`: recibe el tiempo, la posición y la batería como datos. La radio es la única pieza detrás de una interfaz, porque es la única con varias versiones.
+- **Configurabilidad:** todo en `include/config.h` (identidad, intervalo, tipo de radio, pines, watchdog). Los valores locales van en `config_local.h`, fuera del repositorio.
+- **Verificabilidad y diagnóstico:** 103 pruebas automáticas (vectores oficiales de LoRa, errores, entradas al azar), incluida una de end to end contra el código real de la unidad. El comando `status` muestra estado y contadores, y la consola indica por qué descarta una trama.
+- **Interoperabilidad:** parámetros LoRa y trama tal cual acordados, sin TLV ni comandos propios. Un comando de otra variante se contesta `NO_SOPORTADO`. Para usarlo con la unidad de otro grupo solo se cambia el `DEV_ID`.
+- **Eficiencia:** una trama de 23 a 28 bytes cada 10 s (cerca del 0,6 % del canal), con intervalo configurable de 5 a 3600 s. El período varía ±10 % al azar para no chocar siempre con otro collar. No hay retransmisiones propias y el aviso es intermitente.
+
+## Decisiones del grupo "Buscar y guiar"
+
+- **Aviso para ubicar a la mascota:** buzzer y LED juntos, intermitentes (200 ms cada 400 ms), durante los segundos pedidos (0 a 60). `0` lo apaga y una orden nueva reemplaza el tiempo.
+- **Confirmación real:** el collar contesta `ACK OK` recién después de validar la orden y activar el aviso; si no puede cumplirla contesta el motivo. Es el ACK que la unidad espera para informar "ok".
+- **Respuesta inmediata:** el collar escucha siempre (`ESCUCHA_CONTINUA`), así la unidad envía la orden en el acto. El ACK sale antes que cualquier telemetría y, en placa, 50 ms después de recibir la orden, para que la unidad alcance a volver a escuchar.
+- **Reintentos sin efecto doble:** si el ACK se pierde, el reintento de la unidad recibe el mismo ACK y el aviso no vuelve a empezar.
+
+## Cómo usarlo
+
+**1. Tests en la PC (requiere `g++`)**
+`powershell -ExecutionPolicy Bypass -File .\test.ps1` (o `make test`).
+
+**2. Simulación en Wokwi**
+Proyecto: https://wokwi.com/projects/482058035064523777. El circuito tiene el buzzer, el LED y una llave "GPS sin señal". Comandos de la consola serie, que hace de unidad:
+- `find 10` / `find 0`: hace sonar el aviso 10 segundos / lo apaga.
+- `interval 30`: cambia el intervalo de reporte.
+- `req`: pide una telemetría con la versión de firmware.
+- Una trama en hexadecimal, sola, sin nada adelante: el collar la recibe como si llegara por radio. Ejemplo (vector oficial `FIND_ME 10`): `AA 55 01 02 0D 04 01 02 02 01 0A 2B 7E`.
+- `status`: contadores y estado.
+
+Cada trama ocupa dos líneas: quién la envía y qué lleva, y debajo los bytes solos, para copiarlos enteros:
+
+```text
+unidad -> collar: comando id=2 codigo=2 params=0A
+AA 55 01 02 0D 04 01 02 02 01 0A 2B 7E
+collar -> unidad: ack id=2 codigo=2 resultado=OK
+AA 55 01 03 0C 04 01 02 02 00 52 3C
+```
+
+**3. PlatformIO (compilar para la placa)**
+`pio run -e nano_sim` (consola, el de Wokwi), `-e nano_link` (RadioSim: tramas crudas por el puerto serie) y `-e nano_real` (radio y GPS reales).
+
+
+**4. Probar con la unidad (propia o de otro grupo)**
+Para otro grupo, poner su número en `COLLAR_GROUP_NUMBER` de `config.h`. La unidad del grupo imprime la trama que envía (`trama (hex): ...`): esos bytes se pegan tal cual en la consola del collar. En el otro sentido, la línea de bytes del collar se pega en la consola de la unidad después de `rx`.
+
+## Limitaciones
+
+- **Hardware real sin validar:** `radio_sx1278.cpp` (LoRa) y la lectura del NEO-6M solo se verificó que compilan. No hubo placa.
+- **Wokwi no simula LoRa:** la consola sustituye a la radio. No se midieron alcance, colisiones ni consumo.
+- **Unidad simulada a mano:** en Wokwi la unidad se simula con la consola. No se pudo unir en un mismo proyecto con la unidad del dispositivo 2; la interacción entre ambos se verifica con la prueba end to end en la PC.
+- **Batería sin medir:** se informa como desconocida, que la especificación permite.
+
+
 # Firmware — Dispositivo 2 (Unidad: ESP32 + LoRa + BLE)
 
 Puente entre el collar (LoRa) y la app Ovenbird Smart (BLE). Valida la integridad de cada trama antes de traducirla y solo confirma una orden cuando el collar realmente contestó.

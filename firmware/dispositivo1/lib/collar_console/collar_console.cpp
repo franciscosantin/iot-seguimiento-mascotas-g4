@@ -102,8 +102,10 @@ ConsoleCommand collar_console_parse(const char* line) {
     if (parse_number(arg, &cmd.value) && cmd.value <= 0xFF) cmd.kind = ConsoleKind::Find;
   } else if ((arg = after_word(p, "interval")) != nullptr) {
     if (parse_number(arg, &cmd.value)) cmd.kind = ConsoleKind::Interval;
-  } else if ((arg = after_word(p, "rx")) != nullptr) {
-    if (parse_hex(arg, &cmd)) cmd.kind = ConsoleKind::Rx;
+  } else {
+    // Una trama se escribe sola; el prefijo rx de la consola de la unidad tambien se acepta.
+    arg = after_word(p, "rx");
+    if (parse_hex(arg != nullptr ? arg : p, &cmd)) cmd.kind = ConsoleKind::Rx;
   }
   return cmd;
 }

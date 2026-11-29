@@ -19,7 +19,7 @@ size_t RadioConsole::read(uint8_t* buf, size_t cap, ob::RxInfo*) {
 }
 
 bool RadioConsole::send(const uint8_t* frame, size_t len) {
-  diag_frame(F("TX"), frame, len);
+  diag_sent(frame, len);
   return true;
 }
 

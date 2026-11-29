@@ -13,9 +13,9 @@ void setUp(void) {}
 void tearDown(void) {}
 
 static const char kRebootVectorTx[] =
-    "TX AA 55 01 01 1C 04 01 00 00 16 FD EF FD 36 FC 85 2A E8 64 00 00 01 03 01 00 00 32 6E";
-static const char kFindMeVectorRx[] = "rx AA 55 01 02 0D 04 01 02 02 01 0A 2B 7E\n";
-static const char kAckVectorTx[] = "TX AA 55 01 03 0C 04 01 02 02 00 52 3C";
+    "\nAA 55 01 01 1C 04 01 00 00 16 FD EF FD 36 FC 85 2A E8 64 00 00 01 03 01 00 00 32 6E\n";
+static const char kFindMeVectorRx[] = "AA 55 01 02 0D 04 01 02 02 01 0A 2B 7E\n";
+static const char kAckVectorTx[] = "\nAA 55 01 03 0C 04 01 02 02 00 52 3C\n";
 
 static void run_ms(unsigned long ms) {
   for (unsigned long t = 0; t < ms; t += 5) {
@@ -39,7 +39,7 @@ static void test_boot_prints_banner_and_sends_the_official_reboot_frame(void) {
   loop();
   TEST_ASSERT_TRUE(printed("Collar Grupo 4 listo. DEV_ID 0x0401 fw 1.0.0"));
   TEST_ASSERT_TRUE(printed(kRebootVectorTx));
-  TEST_ASSERT_TRUE(printed("telemetria seq=0 gps=3D edad=0s bat=100% reinicio fw=1.0.0"));
+  TEST_ASSERT_TRUE(printed("collar -> unidad: telemetria seq=0 gps=3D edad=0s bat=100% reinicio fw=1.0.0"));
   TEST_ASSERT_TRUE(stub::wdt_enabled);
   TEST_ASSERT_FALSE(stub::tone_on);
   TEST_ASSERT_EQUAL_INT(LOW, stub::pin_level[LED_PIN]);
@@ -53,9 +53,9 @@ static void test_watchdog_is_fed_every_loop(void) {
 
 static void test_official_find_me_vector_sounds_and_gets_the_official_ack(void) {
   type_line(kFindMeVectorRx);
-  TEST_ASSERT_TRUE(printed("comando id=2 codigo=2 params=0A"));
+  TEST_ASSERT_TRUE(printed("unidad -> collar: comando id=2 codigo=2 params=0A"));
   TEST_ASSERT_TRUE(printed(kAckVectorTx));
-  TEST_ASSERT_TRUE(printed("ack id=2 codigo=2 resultado=OK"));
+  TEST_ASSERT_TRUE(printed("collar -> unidad: ack id=2 codigo=2 resultado=OK"));
 
   bool on = false, off = false;
   for (int i = 0; i < 200; ++i) {
@@ -146,16 +146,26 @@ static void test_gps_switch_off_reports_no_fix_with_zero_coordinates(void) {
 
 static void test_bad_console_input_does_not_break_anything(void) {
   type_line("cualquier cosa\n");
-  TEST_ASSERT_TRUE(printed("error: comando no reconocido"));
+  TEST_ASSERT_TRUE(printed("error: no es un comando ni una trama"));
   std::string big(300, 'x');
   big += "\n";
   type_line(big.c_str());
   TEST_ASSERT_TRUE(printed("error: linea demasiado larga"));
-  type_line("rx AA 55 01 02 0D 04 01 02 02 01 0A 00 00\n");
-  TEST_ASSERT_TRUE(printed("no es una trama valida para este collar: crc"));
-  TEST_ASSERT_FALSE(printed("TX AA 55 01 03"));
+  type_line("AA 55 01 02 0D 04 01 02 02 01 0A 00 00\n");
+  TEST_ASSERT_TRUE(printed("unidad -> collar: trama descartada, motivo: CRC incorrecto"));
+  TEST_ASSERT_FALSE(printed("collar -> unidad"));
+  // Una telemetria o un ACK que llegan al collar no son comandos: sin respuesta.
+  type_line("AA 55 01 03 0C 04 01 02 02 00 52 3C\n");
+  TEST_ASSERT_TRUE(printed("unidad -> collar: trama descartada, motivo: no es un comando"));
+  TEST_ASSERT_FALSE(printed("collar -> unidad"));
+  // Con bytes de mas alrededor, la consola muestra la trama que el collar encuentra y atiende.
+  type_line("00 11 AA 55 01 02 0C 04 01 04 03 00 6B CC 22\n");
+  TEST_ASSERT_TRUE(printed("unidad -> collar: comando id=4 codigo=3 params=\nAA 55 01 02 0C 04 01 04 03 00 6B CC\n"));
+  TEST_ASSERT_FALSE(printed("descartada"));
+  TEST_ASSERT_TRUE(printed("collar -> unidad: ack id=4 codigo=3 resultado=OK"));
   type_line("status\n");
   TEST_ASSERT_TRUE(printed("crc_malo=1"));
+  TEST_ASSERT_TRUE(printed("rx_desc=1"));
 }
 
 int main(void) {

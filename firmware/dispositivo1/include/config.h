@@ -1,6 +1,5 @@
 // Configuracion del collar. Nada de esto es secreto: el collar solo habla con la unidad por
-// radio y no lleva credenciales. Para cambiar un valor sin tocar este archivo, redefinirlo
-// en include/config_local.h, que no se sube al repositorio.
+// radio y no lleva credenciales. 
 #pragma once
 
 #include <stdint.h>
