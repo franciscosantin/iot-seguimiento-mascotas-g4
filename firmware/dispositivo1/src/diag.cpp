@@ -14,6 +14,15 @@ void print_hex(uint8_t b) {
   Serial.print(b, HEX);
 }
 
+// La trama sola en su linea, sin prefijo: se puede copiar entera y pegar en otra consola.
+void print_bytes(const uint8_t* frame, size_t len) {
+  for (size_t i = 0; i < len; ++i) {
+    if (i > 0) Serial.print(' ');
+    print_hex(frame[i]);
+  }
+  Serial.println();
+}
+
 void print_field(const __FlashStringHelper* name, uint32_t value) {
   Serial.print(name);
   Serial.print(value);
@@ -53,6 +62,20 @@ void print_result(uint8_t result) {
   }
 }
 
+// Por que el collar no atiende una trama recibida. Ok = bien formada, pero no es un comando.
+void print_reason(ob::DecodeStatus st) {
+  switch (st) {
+    case ob::DecodeStatus::Ok: Serial.print(F("no es un comando")); break;
+    case ob::DecodeStatus::BadSync: Serial.print(F("no empieza con AA 55")); break;
+    case ob::DecodeStatus::BadVersion: Serial.print(F("version desconocida")); break;
+    case ob::DecodeStatus::BadLength: Serial.print(F("largo incorrecto")); break;
+    case ob::DecodeStatus::BadCrc: Serial.print(F("CRC incorrecto")); break;
+    case ob::DecodeStatus::UnknownType: Serial.print(F("tipo desconocido")); break;
+    case ob::DecodeStatus::WrongDevId: Serial.print(F("DEV_ID de otro collar")); break;
+    default: Serial.print(F("contenido mal formado")); break;
+  }
+}
+
 // ---- Descripcion de una trama ya validada ----
 void describe(const ob::Frame& f) {
   if (f.type == ob::FrameType::Telemetry) {
@@ -78,6 +101,20 @@ void describe(const ob::Frame& f) {
     Serial.print(F(" resultado="));
     print_result(f.ack.result);
   }
+}
+
+void print_received(const uint8_t* frame, size_t len) {
+  Serial.print(F("unidad -> collar: "));
+  ob::Frame f;
+  const ob::DecodeStatus st = ob::decode_frame(frame, len, kDevId, &f);
+  if (st == ob::DecodeStatus::Ok && f.type == ob::FrameType::Command) {
+    describe(f);
+  } else {
+    Serial.print(F("trama descartada, motivo: "));
+    print_reason(st);
+  }
+  Serial.println();
+  print_bytes(frame, len);
 }
 
 }  // namespace
@@ -118,24 +155,28 @@ void diag_status(const ob::Collar& collar, uint32_t now_ms) {
   Serial.println();
 }
 
-void diag_frame(const __FlashStringHelper* tag, const uint8_t* frame, size_t len) {
-  Serial.print(tag);
-  for (size_t i = 0; i < len; ++i) {
-    Serial.print(' ');
-    print_hex(frame[i]);
-  }
-  Serial.println();
-
-  Serial.print(F("   "));
+void diag_sent(const uint8_t* frame, size_t len) {
+  Serial.print(F("collar -> unidad: "));
   ob::Frame f;
-  const ob::DecodeStatus st = ob::decode_frame(frame, len, kDevId, &f);
-  if (st == ob::DecodeStatus::Ok) {
-    describe(f);
-  } else {
-    Serial.print(F("no es una trama valida para este collar: "));
-    Serial.print(ob::to_string(st));
-  }
+  if (ob::decode_frame(frame, len, kDevId, &f) == ob::DecodeStatus::Ok) describe(f);
   Serial.println();
+  print_bytes(frame, len);
+}
+
+// Busca las tramas igual que el collar; si no hay ninguna, explica por que con la linea entera.
+void diag_received(const uint8_t* bytes, size_t len) {
+  ob::FrameStream stream;
+  uint8_t frame[ob::kMaxFrameLen];
+  size_t n = 0;
+  bool found = false;
+  for (size_t i = 0; i < len; ++i) {
+    stream.push(bytes[i]);
+    while (stream.next(frame, &n)) {
+      found = true;
+      print_received(frame, n);
+    }
+  }
+  if (!found) print_received(bytes, len);
 }
 
 #endif

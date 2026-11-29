@@ -34,16 +34,23 @@ static void test_find_and_interval_carry_their_value(void) {
   TEST_ASSERT_EQUAL_UINT16(3601, c.value);
 }
 
-static void test_rx_parses_hex_with_or_without_spaces(void) {
-  ConsoleCommand c = collar_console_parse("rx AA 55 01 02 0d 04 01 02 02 01 0A 2B 7E");
+static void test_frame_is_typed_alone_with_or_without_spaces(void) {
+  ConsoleCommand c = collar_console_parse("AA 55 01 02 0d 04 01 02 02 01 0A 2B 7E");
   TEST_ASSERT_TRUE(c.kind == ConsoleKind::Rx);
   TEST_ASSERT_EQUAL_UINT8(13, c.n);
   TEST_ASSERT_EQUAL_HEX8(0xAA, c.bytes[0]);
   TEST_ASSERT_EQUAL_HEX8(0x0D, c.bytes[4]);
   TEST_ASSERT_EQUAL_HEX8(0x7E, c.bytes[12]);
-  c = collar_console_parse("rx aa5501");
+  c = collar_console_parse("  aa5501  ");
   TEST_ASSERT_TRUE(c.kind == ConsoleKind::Rx);
   TEST_ASSERT_EQUAL_UINT8(3, c.n);
+}
+
+static void test_frame_also_accepts_the_rx_prefix_of_the_unit_console(void) {
+  const ConsoleCommand c = collar_console_parse("rx AA 55 01 02 0D 04 01 02 02 01 0A 2B 7E");
+  TEST_ASSERT_TRUE(c.kind == ConsoleKind::Rx);
+  TEST_ASSERT_EQUAL_UINT8(13, c.n);
+  TEST_ASSERT_EQUAL_HEX8(0x7E, c.bytes[12]);
 }
 
 static void test_bad_input_is_invalid(void) {
@@ -59,12 +66,18 @@ static void test_bad_input_is_invalid(void) {
   TEST_ASSERT_TRUE(kind_of("rx A") == ConsoleKind::Invalid);
   TEST_ASSERT_TRUE(kind_of("rx AA 5") == ConsoleKind::Invalid);
   TEST_ASSERT_TRUE(kind_of("rx ZZ") == ConsoleKind::Invalid);
+  TEST_ASSERT_TRUE(kind_of("A") == ConsoleKind::Invalid);
+  TEST_ASSERT_TRUE(kind_of("AA 5") == ConsoleKind::Invalid);
+  TEST_ASSERT_TRUE(kind_of("AA 55 ZZ") == ConsoleKind::Invalid);
+  TEST_ASSERT_TRUE(kind_of("TX AA 55") == ConsoleKind::Invalid);
   TEST_ASSERT_TRUE(kind_of("otra cosa") == ConsoleKind::Invalid);
 }
 
-static void test_rx_rejects_more_bytes_than_fit(void) {
-  char line[kConsoleLineMax + 1] = "rx ";
-  for (int i = 0; i < kConsoleRxMax + 1; ++i) strcat(line, "AA");
+static void test_frame_rejects_more_bytes_than_fit(void) {
+  char line[kConsoleLineMax + 1] = "";
+  for (int i = 0; i < kConsoleRxMax; ++i) strcat(line, "AA");
+  TEST_ASSERT_TRUE(kind_of(line) == ConsoleKind::Rx);
+  strcat(line, "AA");
   TEST_ASSERT_TRUE(kind_of(line) == ConsoleKind::Invalid);
 }
 
@@ -117,9 +130,10 @@ int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_simple_commands);
   RUN_TEST(test_find_and_interval_carry_their_value);
-  RUN_TEST(test_rx_parses_hex_with_or_without_spaces);
+  RUN_TEST(test_frame_is_typed_alone_with_or_without_spaces);
+  RUN_TEST(test_frame_also_accepts_the_rx_prefix_of_the_unit_console);
   RUN_TEST(test_bad_input_is_invalid);
-  RUN_TEST(test_rx_rejects_more_bytes_than_fit);
+  RUN_TEST(test_frame_rejects_more_bytes_than_fit);
   RUN_TEST(test_parser_survives_random_lines);
   RUN_TEST(test_line_completes_on_newline);
   RUN_TEST(test_too_long_line_is_discarded_whole);

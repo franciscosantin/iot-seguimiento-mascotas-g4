@@ -11,5 +11,6 @@ void diag_banner();
 // Una linea con el estado del collar y sus contadores.
 void diag_status(const ob::Collar& collar, uint32_t now_ms);
 
-// Una trama en hexadecimal, y debajo que es y que lleva.
-void diag_frame(const __FlashStringHelper* tag, const uint8_t* frame, size_t len);
+// Una linea con el sentido y el contenido de la trama, y debajo sus bytes en hexadecimal.
+void diag_sent(const uint8_t* frame, size_t len);
+void diag_received(const uint8_t* bytes, size_t len);

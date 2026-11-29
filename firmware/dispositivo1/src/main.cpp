@@ -43,7 +43,7 @@ void setup() {
 #endif
 #if COLLAR_RADIO == COLLAR_RADIO_CONSOLE
   console_begin(&g_radio, g_collar);
-  Serial.println(F("Escribi help."));
+  Serial.println(F("Escribi help, o pega una trama en hexadecimal."));
 #elif COLLAR_RADIO == COLLAR_RADIO_LORA
   // Si la radio no inicia el collar sigue andando: la logica la reintenta cada 5 s.
   if (!g_radio.begin()) Serial.println(F("error: la radio LoRa no inicio (se reintenta)"));
