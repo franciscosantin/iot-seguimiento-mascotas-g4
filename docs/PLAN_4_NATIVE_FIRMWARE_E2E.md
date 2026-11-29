@@ -60,10 +60,10 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** `make -C firmware/native-e2e test` already builds with `-fsanitize=address,undefined` and runs all eight scenarios; added a final `@printf 'TODOS LOS TESTS OK\n'`. Because each scenario is its own recipe line, any failure aborts the target before the marker. Windows `test.ps1` remains deferred as optional.
   - **Verify:** from the repo root the command prints eight `scenario=` blocks, all eight `... OK` lines, then `TODOS LOS TESTS OK`. No network, credentials or platform services are required.
 
-- [ ] **11. Join backend and frontend locally**
-  - **Change:** point a test-only backend SDK adapter at the fake cloud state, start the frontend in `http` mode, and drive Playwright: map marker, live status, find-me `pending → acked`.
-  - **Verify:** browser assertions pass.
-  - **Stop condition:** ask before changing backend production code if SDK injection is not already possible.
+- [x] **11. Join backend and frontend locally**
+  - **Change:** added `npm run test:e2e`, which prepares the test DB, rebuilds backend and frontend into an isolated `.next-e2e` directory, regenerates deterministic native evidence, and runs Playwright. A test-only Nest server overrides `OvenbirdService`; a local Ovenbird embed mock serves devices, status, history and SSE from that evidence. The browser uses the real same-origin BFF with an httpOnly session cookie and the real `@ovenbird/react` SDK in `http` mode.
+  - **Verify:** `npm run test:e2e` passes twice consecutively. It asserts the Leaflet marker, `En línea`, `77%`, find-me `pending → acked`, the session cookie flags, and zero direct browser calls to the backend port. No backend production code was changed.
+  - **Stop condition:** satisfied — SDK injection was already possible through the Nest Testing override, so no production change was needed.
 
 - [ ] **12. Real cloud smoke and docs**
   - **Change:** add a thin native `IHttp` adapter using a runtime bridge token from a dedicated Ovenbird test project. Run only the same scenarios, then revoke the token. Document commands, evidence, and limits: no BLE app, no real LoRa RF, no ESP32 WiFi/TLS glue yet.
