@@ -46,7 +46,7 @@ test: $(BIN)
 run: $(BIN)
 	@./$(BIN) --scenario $(SCENARIO)
 
-$(BIN): $(SRC) world.h fake_http.h
+$(BIN): $(SRC) world.h fake_cloud.h
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) $(INCLUDES) main.cpp world.cpp $(D1_SRC) $(D2_SRC) -o $@
 

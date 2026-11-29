@@ -5,13 +5,19 @@
 #include <string.h>
 
 #include <string>
-#include <utility>
 
-#include "fake_http.h"
+#include "fake_cloud.h"
 #include "world.h"
 
 using namespace ob;
 using namespace ob::native_e2e;
+
+namespace ob {
+namespace native_e2e {
+int g_contract_violations = 0;
+bool g_inject_bad_request = false;
+}  // namespace native_e2e
+}  // namespace ob
 
 namespace {
 
@@ -38,7 +44,7 @@ bool json_u32(const std::string& s, const char* key, unsigned* out) {
 // Armado comun de los escenarios de comandos: el mismo BleSim para Unit y CloudBridge.
 struct CloudRig {
   World w;
-  FakeHttp http;
+  FakeCloud http;
   FakeOut out;
   CloudBridge bridge;
 
@@ -54,13 +60,6 @@ struct CloudRig {
       http.clock_ms = w.now + 10;  // World::run(10) avanza el reloj antes de tickear
       w.run(10);
     }
-  }
-
-  void respond(const char* poll_body) {
-    http.sticky = false;
-    http.script.push_back(std::make_pair(200, std::string("{}")));  // ingest
-    http.script.push_back(std::make_pair(200, std::string(poll_body)));
-    http.script.push_back(std::make_pair(200, std::string("{}")));  // ack del primer comando
   }
 
   const HttpCall* ack_call(size_t n = 0) const {
@@ -121,7 +120,7 @@ void run_smoke() {
 void run_cloud_bridge_smoke() {
   srand(2024);
   World w;
-  FakeHttp http;
+  FakeCloud http;
   FakeOut out;
   CloudBridge bridge(&http, &w.app, &out, 0x1234);
   bridge.set_unix_time(1762776000);
@@ -151,7 +150,7 @@ void run_cloud_bridge_smoke() {
 void run_telemetry_uplink() {
   srand(2024);
   World w;
-  FakeHttp http;
+  FakeCloud http;
   FakeOut out;
   CloudBridge bridge(&http, &w.app, &out, 0x1234);
   bridge.set_unix_time(1762776000);
@@ -208,19 +207,14 @@ void run_telemetry_uplink() {
 void run_find_me_acked() {
   srand(2024);
   World w;
-  FakeHttp http;
+  FakeCloud http;
   FakeOut out;
   CloudBridge bridge(&http, &w.app, &out, 0x1234);
   bridge.set_unix_time(1762776000);
   bridge.enable(true);
   w.bridge = &bridge;
 
-  // Orden de pedidos: ingest, poll (trae el comando), ack. Luego vuelve el 200 por defecto.
-  http.sticky = false;
-  http.script.push_back(std::make_pair(200, std::string("{}")));
-  http.script.push_back(
-      std::make_pair(200, std::string("{\"id\":\"cmd-7\",\"dps\":{\"find_me\":10}}")));
-  http.script.push_back(std::make_pair(200, std::string("{}")));
+  http.commands.push_back("{\"id\":\"cmd-7\",\"dps\":{\"find_me\":10}}");
 
   uint32_t cmds_when_ack_posted = 0;
   size_t seen_ack_calls = 0;
@@ -272,7 +266,7 @@ void run_find_me_acked() {
 
 void run_find_me_no_ack() {
   CloudRig r;
-  r.respond("{\"id\":\"cmd-noack\",\"dps\":{\"find_me\":10}}");
+  r.http.commands.push_back("{\"id\":\"cmd-noack\",\"dps\":{\"find_me\":10}}");
   r.w.unit_to_collar = false;
   r.step(6000);
 
@@ -299,7 +293,7 @@ void run_find_me_no_ack() {
 
 void run_find_me_retry() {
   CloudRig r;
-  r.respond("{\"id\":\"cmd-retry\",\"dps\":{\"find_me\":10}}");
+  r.http.commands.push_back("{\"id\":\"cmd-retry\",\"dps\":{\"find_me\":10}}");
   r.w.unit_to_collar = false;
   r.step(2500);
   r.w.unit_to_collar = true;
@@ -325,10 +319,8 @@ void run_find_me_retry() {
 
 void run_find_me_stop() {
   CloudRig r;
-  r.respond("{\"id\":\"cmd-start\",\"dps\":{\"find_me\":60}}");
-  r.http.script.push_back(
-      std::make_pair(200, std::string("{\"id\":\"cmd-stop\",\"dps\":{\"find_me\":0}}")));
-  r.http.script.push_back(std::make_pair(200, std::string("{}")));
+  r.http.commands.push_back("{\"id\":\"cmd-start\",\"dps\":{\"find_me\":60}}");
+  r.http.commands.push_back("{\"id\":\"cmd-stop\",\"dps\":{\"find_me\":0}}");
   r.step(4000);
 
   const HttpCall* first = r.ack_call(0);
@@ -354,7 +346,7 @@ void run_find_me_stop() {
 
 void run_unsupported_cloud_command() {
   CloudRig r;
-  r.respond("{\"id\":\"cmd-bad\",\"dps\":{\"volumen\":3}}");
+  r.http.commands.push_back("{\"id\":\"cmd-bad\",\"dps\":{\"volumen\":3}}");
   r.step(1000);
 
   const HttpCall* ack = r.ack_call();
@@ -380,12 +372,17 @@ void run_unsupported_cloud_command() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  g_contract_violations = 0;
+  g_inject_bad_request = false;
+
   const char* scenario = nullptr;
   for (int i = 1; i < argc; ++i) {
     if (strcmp(argv[i], "--scenario") == 0 && i + 1 < argc) {
       scenario = argv[++i];
+    } else if (strcmp(argv[i], "--inject-bad-request") == 0) {
+      g_inject_bad_request = true;  // control negativo: verificar que el contrato rompe el run
     } else {
-      fprintf(stderr, "uso: %s --scenario <nombre>\n", argv[0]);
+      fprintf(stderr, "uso: %s --scenario <nombre> [--inject-bad-request]\n", argv[0]);
       return 2;
     }
   }
@@ -418,6 +415,10 @@ int main(int argc, char** argv) {
   }
 
   chosen->run();
+  if (g_contract_violations != 0) {
+    printf("%d VIOLACIONES DE CONTRATO\n", g_contract_violations);
+    failures += g_contract_violations;
+  }
   if (failures != 0) {
     printf("%d CHECKS FALLIDOS\n", failures);
     return 1;

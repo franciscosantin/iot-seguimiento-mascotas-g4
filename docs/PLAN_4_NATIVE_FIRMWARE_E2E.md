@@ -48,9 +48,9 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** added `find_me_no_ack`, `find_me_retry`, `find_me_stop` and `unsupported_cloud_command`, plus a shared `CloudRig` that stamps fake HTTP calls with simulated time. With the radio link cut, the unit retries and then reports `sin respuesta del collar`; when the link returns, the collar executes once despite four accepted LoRa TX attempts. A stop command cancels the buzzer and both commands are acknowledged. An unsupported DPS is rejected without any LoRa send.
   - **Verify:** all four named scenarios pass with `srand(2024)`, are byte-identical across two runs each, and run under ASan/UBSan via `make test`. Evidence includes exact ACK paths/bodies, `radio_tx_ok=4` for the retry, `commands_repeated=0`, and `cmds_executed=0` for the unsupported command.
 
-- [ ] **8. Contract-checking FakeCloud**
-  - **Change:** replace ad-hoc scripted responses with a small `FakeCloud` that validates method, path, and body for `/v1/ingest`, `/v1/bridge/commands?wait=0`, and `/v1/bridge/commands/{id}/ack`.
-  - **Verify:** a deliberately malformed request fails the harness; all scenarios still pass.
+- [x] **8. Contract-checking FakeCloud**
+  - **Change:** replaced `fake_http.h` and its scripted response list with harness-owned `fake_cloud.h`. `FakeCloud` validates method, exact path and body for `/v1/ingest`, `/v1/bridge/commands?wait=0` and `/v1/bridge/commands/{id}/ack`, serves only queued commands, and records call times, statuses and violations. Scenarios now enqueue just the command payloads; any violation increments a global counter that fails the whole run. `--inject-bad-request` is a manual negative control, not part of `make test`.
+  - **Verify:** all eight scenarios pass under ASan/UBSan and two full `make test` runs are byte-identical. The negative control emits `CONTRACT VIOLATION call=0 detail=path desconocido` and exits 1 with `1 VIOLACIONES DE CONTRATO`, even though the bridge retries and finishes the scenario. No token, URL or socket is involved; `firmware/dispositivo1/` and `firmware/dispositivo2/` remain untouched.
 
 - [ ] **9. Evidence output**
   - **Change:** add `--evidence <dir>`, writing a compact text/JSON record with scenario, simulated time, frame counts, HTTP calls/statuses, and final collar state.
