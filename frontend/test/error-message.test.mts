@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deviceStatusErrorMessage } from "@/lib/error-message";
+import { deviceStatusErrorMessage } from "@/lib/presentation/error-message";
 
 const expected =
   "No pudimos completar la solicitud. Intentá de nuevo en unos instantes.";

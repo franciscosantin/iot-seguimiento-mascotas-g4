@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { errorMessage } from "@/lib/error-message";
-import type { Pet } from "@/lib/entities";
-import { useEmbedToken } from "@/lib/hooks/use-embed-token";
-import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
-import { useInfinitePets } from "@/lib/hooks/use-pets";
-import { petMapAdapters } from "@/lib/map-adapter";
+import { errorMessage } from "@/lib/presentation/error-message";
+import type { Pet } from "@/lib/domain/entities";
+import { useEmbedToken } from "@/lib/presentation/hooks/use-embed-token";
+import { useInfiniteScroll } from "@/lib/presentation/hooks/use-infinite-scroll";
+import { useInfinitePets } from "@/lib/presentation/hooks/use-pets";
+import { petMapAdapters } from "@/lib/presentation/map-adapter";
 
 const { TelemetryProvider, PetMap, DeviceStatusCard } = petMapAdapters;
 

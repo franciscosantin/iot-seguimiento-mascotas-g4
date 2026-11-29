@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AppError } from "@/lib/entities";
-import { FakeDeviceRepository } from "@/lib/repositories/fake-device.repository";
-import { FakeFindMeRepository } from "@/lib/repositories/fake-find-me.repository";
-import { fakeDevices, fakePets } from "@/lib/repositories/fake-store";
+import { AppError } from "@/lib/domain/entities";
+import { FakeDeviceRepository } from "@/lib/infrastructure/fake/repositories/fake-device.repository";
+import { FakeFindMeRepository } from "@/lib/infrastructure/fake/repositories/fake-find-me.repository";
+import { fakeDevices, fakePets } from "@/lib/infrastructure/fake/fake-store";
 
 test("a fake FindMe command targets a linked fixture device", async () => {
   const pet = fakePets.find((candidate) => candidate.deviceId);

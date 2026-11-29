@@ -1,16 +1,16 @@
 "use client";
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { type Device, type PairingCode } from "@/lib/entities";
-import { errorMessage } from "@/lib/error-message";
+import { type Device, type PairingCode } from "@/lib/domain/entities";
+import { errorMessage } from "@/lib/presentation/error-message";
 import {
   useInfiniteDevices,
   useLinkDevice,
   usePairingCode,
   useUnlinkDevice,
-} from "@/lib/hooks/use-devices";
-import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
-import { formatDate } from "@/lib/pet-labels";
+} from "@/lib/presentation/hooks/use-devices";
+import { useInfiniteScroll } from "@/lib/presentation/hooks/use-infinite-scroll";
+import { formatDate } from "@/lib/presentation/pet-labels";
 
 const buttonClassName =
   "rounded-lg bg-foreground px-4 py-2.5 text-sm font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50";

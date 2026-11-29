@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { capabilitiesDtoSchema, emptyResponseSchema } from "@/lib/dto";
-import { AppError } from "@/lib/entities";
-import { apiFetch } from "@/lib/http-client";
+import { capabilitiesDtoSchema, emptyResponseSchema } from "@/lib/infrastructure/http/dto";
+import { AppError } from "@/lib/domain/entities";
+import { apiFetch } from "@/lib/infrastructure/http/http-client";
 
 interface FetchCall {
   url: string;

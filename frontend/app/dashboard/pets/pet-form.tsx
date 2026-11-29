@@ -1,9 +1,9 @@
 "use client";
 
 import { Field, Form, Formik } from "formik";
-import { errorMessage } from "@/lib/error-message";
-import { toFormikErrors } from "@/lib/validation/formik";
-import { petSchema, type PetValues } from "@/lib/validation/pet";
+import { errorMessage } from "@/lib/presentation/error-message";
+import { toFormikErrors } from "@/lib/presentation/validation/formik";
+import { petSchema, type PetValues } from "@/lib/presentation/validation/pet";
 
 interface PetFormProps {
   initialValues: PetValues;

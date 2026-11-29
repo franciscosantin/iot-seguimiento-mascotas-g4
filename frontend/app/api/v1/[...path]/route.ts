@@ -1,21 +1,21 @@
-import { authTokenDtoSchema, type AuthTokenDto, type SessionDto } from "@/lib/dto";
-import { toSessionDto } from "@/lib/mappers";
+import { authTokenDtoSchema, type AuthTokenDto, type SessionDto } from "@/lib/infrastructure/http/dto";
+import { toSessionDto } from "@/lib/infrastructure/http/mappers";
 import {
   forwardToBackend,
   type BackendRequest,
   type HttpMethod,
-} from "@/lib/server/backend-proxy";
+} from "@/lib/infrastructure/next/backend-proxy";
 import {
   logBffEvent,
   resolveRequestId,
   routeLabel,
   withRequestId,
-} from "@/lib/server/observability";
+} from "@/lib/infrastructure/next/observability";
 import {
   clearSessionCookie,
   getSessionToken,
   setSessionCookie,
-} from "@/lib/server/session";
+} from "@/lib/infrastructure/next/session";
 
 interface CatchAllContext {
   params: Promise<{ path: string[] }>;

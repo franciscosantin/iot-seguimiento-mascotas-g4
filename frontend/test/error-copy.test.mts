@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AppError, type AppErrorKind } from "@/lib/entities";
+import { AppError, type AppErrorKind } from "@/lib/domain/entities";
 import {
   commandDetailMessage,
   deviceStatusErrorMessage,
   errorMessage,
-} from "@/lib/error-message";
+} from "@/lib/presentation/error-message";
 
 const allKinds: AppErrorKind[] = [
   "unauthorized",

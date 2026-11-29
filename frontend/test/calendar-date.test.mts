@@ -6,8 +6,8 @@ import {
   isValidCalendarDate,
   parseCalendarDate,
   toWireDateInput,
-} from "@/lib/calendar-date";
-import { formatBirthDate, formatDate } from "@/lib/pet-labels";
+} from "@/lib/domain/calendar-date";
+import { formatBirthDate, formatDate } from "@/lib/presentation/pet-labels";
 
 test("calendar dates accept both UI and wire formats", () => {
   assert.equal(

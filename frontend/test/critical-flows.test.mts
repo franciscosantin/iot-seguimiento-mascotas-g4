@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { supportsFindMe } from "@/lib/find-me-capability";
-import { FakeAuthRepository } from "@/lib/repositories/fake-auth.repository";
-import { FakeCapabilitiesRepository } from "@/lib/repositories/fake-capabilities.repository";
-import { FakeDeviceRepository } from "@/lib/repositories/fake-device.repository";
-import { FakeEmbedTokenRepository } from "@/lib/repositories/fake-embed-token.repository";
-import { FakePetRepository } from "@/lib/repositories/fake-pet.repository";
-import { createAuthUseCases } from "@/lib/use-cases/auth";
-import { createCapabilitiesUseCases } from "@/lib/use-cases/capabilities";
-import { createDeviceUseCases } from "@/lib/use-cases/devices";
-import { createEmbedTokenUseCases } from "@/lib/use-cases/embed-token";
-import { createPetUseCases } from "@/lib/use-cases/pets";
+import { supportsFindMe } from "@/lib/domain/find-me-capability";
+import { FakeAuthRepository } from "@/lib/infrastructure/fake/repositories/fake-auth.repository";
+import { FakeCapabilitiesRepository } from "@/lib/infrastructure/fake/repositories/fake-capabilities.repository";
+import { FakeDeviceRepository } from "@/lib/infrastructure/fake/repositories/fake-device.repository";
+import { FakeEmbedTokenRepository } from "@/lib/infrastructure/fake/repositories/fake-embed-token.repository";
+import { FakePetRepository } from "@/lib/infrastructure/fake/repositories/fake-pet.repository";
+import { createAuthUseCases } from "@/lib/domain/use-cases/auth";
+import { createCapabilitiesUseCases } from "@/lib/domain/use-cases/capabilities";
+import { createDeviceUseCases } from "@/lib/domain/use-cases/devices";
+import { createEmbedTokenUseCases } from "@/lib/domain/use-cases/embed-token";
+import { createPetUseCases } from "@/lib/domain/use-cases/pets";
 
 test("critical flow: login → pets → pairing → map → variant gate", async () => {
   const auth = createAuthUseCases(new FakeAuthRepository());

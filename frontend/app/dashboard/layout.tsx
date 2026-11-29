@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { AppError } from "@/lib/entities";
-import { errorMessage } from "@/lib/error-message";
-import { useLogout, useMe } from "@/lib/hooks/use-auth";
+import { AppError } from "@/lib/domain/entities";
+import { errorMessage } from "@/lib/presentation/error-message";
+import { useLogout, useMe } from "@/lib/presentation/hooks/use-auth";
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();

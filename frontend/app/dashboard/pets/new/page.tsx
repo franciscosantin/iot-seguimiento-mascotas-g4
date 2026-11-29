@@ -1,9 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { toWireDateInput } from "@/lib/calendar-date";
-import { useCreatePet } from "@/lib/hooks/use-pets";
-import type { PetValues } from "@/lib/validation/pet";
+import { toWireDateInput } from "@/lib/domain/calendar-date";
+import { useCreatePet } from "@/lib/presentation/hooks/use-pets";
+import type { PetValues } from "@/lib/presentation/validation/pet";
 import { PetForm } from "../pet-form";
 
 const initialValues: PetValues = {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMe } from "@/lib/hooks/use-auth";
+import { useMe } from "@/lib/presentation/hooks/use-auth";
 
 export default function DashboardPage() {
   const me = useMe();

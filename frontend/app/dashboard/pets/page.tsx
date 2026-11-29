@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { errorMessage } from "@/lib/error-message";
-import { useInfinitePets } from "@/lib/hooks/use-pets";
-import { useInfiniteScroll } from "@/lib/hooks/use-infinite-scroll";
-import { formatBirthDate, speciesLabel } from "@/lib/pet-labels";
+import { errorMessage } from "@/lib/presentation/error-message";
+import { useInfinitePets } from "@/lib/presentation/hooks/use-pets";
+import { useInfiniteScroll } from "@/lib/presentation/hooks/use-infinite-scroll";
+import { formatBirthDate, speciesLabel } from "@/lib/presentation/pet-labels";
 
 export default function PetsPage() {
   const pets = useInfinitePets();

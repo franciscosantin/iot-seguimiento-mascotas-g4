@@ -8,7 +8,7 @@ import {
   withRequestId,
   type BffLogEvent,
   type ServerErrorEvent,
-} from "@/lib/server/observability";
+} from "@/lib/infrastructure/next/observability";
 
 function capture() {
   const lines: string[] = [];

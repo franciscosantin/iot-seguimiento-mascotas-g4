@@ -1,5 +1,5 @@
 import type { Instrumentation } from "next";
-import { logServerError, resolveRequestId } from "@/lib/server/observability";
+import { logServerError, resolveRequestId } from "@/lib/infrastructure/next/observability";
 
 /**
  * Errors that escape a Route Handler or a render never reach the BFF's catch.

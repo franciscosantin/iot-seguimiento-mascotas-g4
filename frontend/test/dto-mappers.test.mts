@@ -5,11 +5,11 @@ import {
   findMeCommandDtoSchema,
   petDtoSchema,
   problemDtoSchema,
-} from "@/lib/dto";
-import { AppError } from "@/lib/entities";
-import { commandDetailMessage } from "@/lib/error-message";
-import { formatBirthDate } from "@/lib/pet-labels";
-import { toAppError, toCommandStatus, toFindMeCommand, toPet } from "@/lib/mappers";
+} from "@/lib/infrastructure/http/dto";
+import { AppError } from "@/lib/domain/entities";
+import { commandDetailMessage } from "@/lib/presentation/error-message";
+import { formatBirthDate } from "@/lib/presentation/pet-labels";
+import { toAppError, toCommandStatus, toFindMeCommand, toPet } from "@/lib/infrastructure/http/mappers";
 
 const problem = {
   type: "about:blank",

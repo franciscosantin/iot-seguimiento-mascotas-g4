@@ -2,16 +2,16 @@
 
 import { Field, Form, Formik } from "formik";
 import { useEffect, useState } from "react";
-import type { CommandStatus, FindMeCommand } from "@/lib/entities";
-import { commandDetailMessage, errorMessage } from "@/lib/error-message";
-import { supportsFindMe } from "@/lib/find-me-capability";
-import { useCapabilities, useCommandStatus, useFindMe } from "@/lib/hooks/use-find-me";
+import type { CommandStatus, FindMeCommand } from "@/lib/domain/entities";
+import { commandDetailMessage, errorMessage } from "@/lib/presentation/error-message";
+import { supportsFindMe } from "@/lib/domain/find-me-capability";
+import { useCapabilities, useCommandStatus, useFindMe } from "@/lib/presentation/hooks/use-find-me";
 import {
   findMeSchema,
   initialFindMeValues,
   type FindMeValues,
-} from "@/lib/validation/find-me";
-import { toFormikErrors } from "@/lib/validation/formik";
+} from "@/lib/presentation/validation/find-me";
+import { toFormikErrors } from "@/lib/presentation/validation/formik";
 
 const inputClassName =
   "mt-1 w-full rounded-lg border border-black/[.12] bg-white px-3 py-2 text-sm outline-none focus:border-black dark:border-white/[.2] dark:bg-black dark:focus:border-white";

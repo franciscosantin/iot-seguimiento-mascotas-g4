@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { toWireDateInput } from "@/lib/calendar-date";
-import { errorMessage } from "@/lib/error-message";
-import { useDeletePet, usePet, useUpdatePet } from "@/lib/hooks/use-pets";
-import { formatBirthDate } from "@/lib/pet-labels";
-import { toPetValues } from "@/lib/validation/pet";
+import { toWireDateInput } from "@/lib/domain/calendar-date";
+import { errorMessage } from "@/lib/presentation/error-message";
+import { useDeletePet, usePet, useUpdatePet } from "@/lib/presentation/hooks/use-pets";
+import { formatBirthDate } from "@/lib/presentation/pet-labels";
+import { toPetValues } from "@/lib/presentation/validation/pet";
 import { PetForm } from "../pet-form";
 import { FindMePanel } from "./find-me-panel";
 import { PairingPanel } from "./pairing-panel";

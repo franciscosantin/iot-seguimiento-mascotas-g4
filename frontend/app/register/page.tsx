@@ -3,13 +3,13 @@
 import { Field, Form, Formik } from "formik";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { errorMessage } from "@/lib/error-message";
-import { useRegister } from "@/lib/hooks/use-auth";
+import { errorMessage } from "@/lib/presentation/error-message";
+import { useRegister } from "@/lib/presentation/hooks/use-auth";
 import {
   registerSchema,
   toFormikErrors,
   type RegisterValues,
-} from "@/lib/validation/auth";
+} from "@/lib/presentation/validation/auth";
 
 const initialValues: RegisterValues = {
   name: "",
