@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <string>
+
 #include "fake_http.h"
 #include "world.h"
 
@@ -19,6 +21,17 @@ void check(bool ok, const char* what) {
     printf("FAIL %s\n", what);
     ++failures;
   }
+}
+
+bool json_u32(const std::string& s, const char* key, unsigned* out) {
+  char needle[32];
+  snprintf(needle, sizeof(needle), "\"%s\":", key);
+  const size_t p = s.find(needle);
+  if (p == std::string::npos) return false;
+  const size_t first = p + strlen(needle);
+  if (first >= s.size() || s[first] < '0' || s[first] > '9') return false;
+  *out = static_cast<unsigned>(strtoul(s.c_str() + first, nullptr, 10));
+  return true;
 }
 
 void run_smoke() {
@@ -97,6 +110,63 @@ void run_cloud_bridge_smoke() {
   check(out.has("nube: reporte seq="), "log del reporte");
 }
 
+void run_telemetry_uplink() {
+  srand(2024);
+  World w;
+  FakeHttp http;
+  FakeOut out;
+  CloudBridge bridge(&http, &w.app, &out, 0x1234);
+  bridge.set_unix_time(1762776000);
+  bridge.enable(true);
+  w.bridge = &bridge;
+
+  // La unidad refresca STATUS cada 10 s: hace falta correr varios periodos para
+  // tener mas de un reporte y poder comprobar seq y cadencia.
+  for (uint32_t t = 0; t < 25000; t += 10) {
+    http.clock_ms = w.now + 10;  // World::run(10) avanza el reloj antes de tickear
+    w.run(10);
+  }
+
+  const size_t n = http.count("/v1/ingest");
+  printf("scenario=telemetry_uplink\n");
+  printf("ingests=%u\n", static_cast<unsigned>(n));
+  printf("reports_ok=%u\n", static_cast<unsigned>(bridge.stats().reports_ok));
+
+  check(n >= 2, "al menos dos reportes");
+  unsigned prev_seq = 0;
+  uint32_t prev_at = 0;
+  for (size_t i = 0; i < n; ++i) {
+    const HttpCall* c = http.nth_ingest(i);
+    if (c == nullptr) {
+      check(false, "reporte inexistente");
+      continue;
+    }
+    unsigned seq = 0;
+    unsigned ts = 0;
+    const bool has_seq = json_u32(c->body, "seq", &seq);
+    const bool has_ts = json_u32(c->body, "ts", &ts);
+    const bool fields = c->body.find("\"location\"") != std::string::npos &&
+                        c->body.find("\"battery_pct\"") != std::string::npos &&
+                        c->body.find("\"collar_online\"") != std::string::npos &&
+                        c->body.find("\"fw_version\"") != std::string::npos &&
+                        c->body.find("\"seq\"") != std::string::npos &&
+                        c->body.find("\"ts\"") != std::string::npos;
+
+    printf("ingest[%u] path=/v1/ingest at_ms=%u status=%d seq=%u ts=%u fields=%s\n",
+           static_cast<unsigned>(i), static_cast<unsigned>(c->at_ms), c->status, seq, ts,
+           fields ? "location,battery_pct,collar_online,fw_version,seq,ts" : "INCOMPLETO");
+
+    check(c->status == 200, "respuesta 200 del ingest");
+    check(fields, "campos requeridos en el body");
+    check(has_seq && has_ts, "seq y ts numericos");
+    check(i == 0 || seq > prev_seq, "seq estrictamente creciente");
+    check(i == 0 || c->at_ms - prev_at >= 1000, "maximo un reporte por segundo");
+    prev_seq = seq;
+    prev_at = c->at_ms;
+  }
+  check(bridge.stats().reports_ok == n, "todos los reportes aceptados");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -109,22 +179,32 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
-  if (scenario == nullptr ||
-      (strcmp(scenario, "smoke") != 0 && strcmp(scenario, "cloud_bridge_smoke") != 0)) {
-    fprintf(stderr, "escenario desconocido: %s (disponibles: smoke, cloud_bridge_smoke)\n",
+  struct Scenario {
+    const char* name;
+    void (*run)();
+    const char* label;
+  };
+  static const Scenario scenarios[] = {
+      {"smoke", run_smoke, "SMOKE"},
+      {"cloud_bridge_smoke", run_cloud_bridge_smoke, "CLOUD BRIDGE SMOKE"},
+      {"telemetry_uplink", run_telemetry_uplink, "TELEMETRY UPLINK"},
+  };
+  const Scenario* chosen = nullptr;
+  for (size_t i = 0; i < sizeof(scenarios) / sizeof(scenarios[0]); ++i) {
+    if (scenario != nullptr && strcmp(scenario, scenarios[i].name) == 0) chosen = &scenarios[i];
+  }
+  if (chosen == nullptr) {
+    fprintf(stderr,
+            "escenario desconocido: %s (disponibles: smoke, cloud_bridge_smoke, telemetry_uplink)\n",
             scenario != nullptr ? scenario : "(ninguno)");
     return 2;
   }
 
-  if (strcmp(scenario, "smoke") == 0) {
-    run_smoke();
-  } else {
-    run_cloud_bridge_smoke();
-  }
+  chosen->run();
   if (failures != 0) {
     printf("%d CHECKS FALLIDOS\n", failures);
     return 1;
   }
-  printf("%s OK\n", strcmp(scenario, "smoke") == 0 ? "SMOKE" : "CLOUD BRIDGE SMOKE");
+  printf("%s OK\n", chosen->label);
   return 0;
 }

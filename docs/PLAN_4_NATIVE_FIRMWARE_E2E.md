@@ -36,9 +36,9 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** added harness-owned `fake_http.h` (`FakeHttp` + `FakeOut`, no URL, token or sockets). `World` now ticks an optional non-owning `CloudBridge*` after the unit and radio carry, so collar → radio → unit → bridge run in one loop. New `--scenario cloud_bridge_smoke` enables the bridge over the same `BleSim` used by `Unit` and runs 100 ms of simulated time.
   - **Verify:** output shows `bridge.enabled=1`, exactly one `POST /v1/ingest` (plus one command poll), `reports_ok=1`, `http_failures=0` and the bridge log line. Two runs are byte-identical. No network or credentials involved; `firmware/dispositivo1/` and `firmware/dispositivo2/` remain untouched.
 
-- [ ] **5. Telemetry uplink scenario**
-  - **Change:** add `--scenario telemetry_uplink`. Assert `/v1/ingest` contains `location`, `battery_pct`, `collar_online`, `fw_version`, `seq`, and `ts`; `seq` increases and the rate stays at or below one report per second.
-  - **Verify:** the named scenario passes; the evidence line lists path, status, and fields, never a token.
+- [x] **5. Telemetry uplink scenario**
+  - **Change:** added `--scenario telemetry_uplink` (25 s simulated, stepped 10 ms at a time so the fake can stamp each call). `FakeHttp` records per-call `at_ms` and HTTP status. The scenario checks `location`, `battery_pct`, `collar_online`, `fw_version`, `seq` and `ts` in every body, strictly increasing `seq`, at least 1 s between ingests, and all responses `200`.
+  - **Verify:** 4 ingests at 10 / 9140 / 19140 / 20240 ms with `seq` 1762776000…1762776003 and identical field sets; two runs are byte-identical. Evidence lines list path, simulated time, status, `seq`, `ts` and fields; no token exists anywhere in the fake.
 
 - [ ] **6. Find-me ACK scenario**
   - **Change:** add `--scenario find_me_acked`. Fake poll returns `{"id":"cmd-7","dps":{"find_me":10}}`. Assert BLE command → LoRa `FIND_ME` → collar buzzer active → real ACK → `POST /v1/bridge/commands/cmd-7/ack` with `ok`.

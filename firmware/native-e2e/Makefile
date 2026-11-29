@@ -36,6 +36,7 @@ BIN  := build/native-e2e
 test: $(BIN)
 	@./$(BIN) --scenario smoke
 	@./$(BIN) --scenario cloud_bridge_smoke
+	@./$(BIN) --scenario telemetry_uplink
 
 run: $(BIN)
 	@./$(BIN) --scenario $(SCENARIO)
