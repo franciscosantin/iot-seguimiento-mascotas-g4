@@ -1,5 +1,5 @@
-# Equivalente de "make test" para Windows (PowerShell), sin make ni WSL.
-# Requiere g++ en el PATH (ver README). Uso desde la carpeta del proyecto:
+# Equivalente de "make test" para Windows (PowerShell).
+# Requiere g++ en el PATH. Uso desde la carpeta del proyecto:
 #   powershell -ExecutionPolicy Bypass -File .\test.ps1
 
 $flags = "-std=c++11", "-Wall", "-Wextra", "-g", "-O1"

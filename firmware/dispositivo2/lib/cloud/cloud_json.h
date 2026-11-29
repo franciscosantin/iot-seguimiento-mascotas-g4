@@ -1,9 +1,4 @@
-// JSON minimo para hablar con Ovenbird desde el puente simulado. Logica PURA (sin Arduino).
-//
-// Por que a mano y no una libreria JSON: el ESP32 tiene memoria de sobra, pero aca el JSON que
-// ARMAMOS tiene forma fija (un reporte, un ack) y el que RECIBIMOS es una entrada NO CONFIABLE
-// de la que solo necesitamos 3 campos. Un buscador acotado, sin memoria dinamica y que nunca
-// escribe fuera de sus buffers, es mas facil de auditar que un parser general.
+// JSON minimo para hablar con Ovenbird desde el puente simulado. 
 #pragma once
 
 #include <stddef.h>

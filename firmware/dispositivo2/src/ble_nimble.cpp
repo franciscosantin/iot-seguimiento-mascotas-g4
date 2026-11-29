@@ -1,5 +1,4 @@
-// NUNCA se compilo con el toolchain real ni se probo con un celular (ver README). Escrito
-// segun la API de NimBLE-Arduino 1.4.x; los nombres exactos hay que validarlos al compilar.
+
 #include "ble_nimble.h"
 
 #if UNIT_REAL_HW

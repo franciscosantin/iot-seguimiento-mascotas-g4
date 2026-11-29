@@ -1,5 +1,4 @@
-// NUNCA se compilo con el toolchain real ni se probo con el modulo (ver README). Escrito
-// segun la API de RadioLib 6.x que fija platformio.ini; los nombres exactos hay que validarlos.
+// Escrito segun la API de RadioLib 6.x que fija platformio.ini
 #include "config.h"
 #include "radio_sx1278.h"
 

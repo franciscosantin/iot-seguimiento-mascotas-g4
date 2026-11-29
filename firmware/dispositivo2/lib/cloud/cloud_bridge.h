@@ -7,18 +7,7 @@
 //
 // NO es parte del firmware real: la unidad real no habla con la nube (la app lo hace por ella).
 // Se compila solo con CLOUD_SIM=1. La unidad (Unit) no sabe que existe: ve un "celular" conectado.
-//
-// Decisiones segun requisitos no funcionales:
-//  - Nunca bloquea: HTTP asincrono (IHttp); un pedido a la vez.
-//  - Memoria acotada: NO hay cola de reportes; si la nube tarda, el reporte pendiente se
-//    reemplaza por el ultimo estado (lo viejo ya no sirve). Buffers fijos.
-//  - Recuperacion: ante red/plataforma caida, espera creciente 2 s -> 60 s y vuelve sola.
-//  - Estado seguro: si la nube rechaza el token (401/403) se APAGA en vez de insistir.
-//  - Trazabilidad: seq creciente (hora Unix) y ts; no se repite aunque se reinicie la placa.
-//  - Integridad / entradas no confiables: lo que llega de la nube se valida (id seguro,
-//    rangos que valida la propia unidad); un reporte rechazado no se reenvia en bucle.
-//  - Limite de la plataforma: maximo 1 reporte por segundo.
-//  - Secretos: el token no pasa por esta clase.
+
 #pragma once
 
 #include <stddef.h>

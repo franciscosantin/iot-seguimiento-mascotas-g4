@@ -1,6 +1,6 @@
 // BLE real (NimBLE-Arduino) para la unidad: servicio GATT `ob.lora.unit`, perfil v1.
-// Implementa IBle. La logica que se puede probar en la PC esta aparte (lib/ble/ble_profile,
-// lib/ble/ble_inbox); esto es solo el pegamento con la libreria y NO SE PROBO con hardware.
+// Implementa IBle. 
+//NO SE PROBO con hardware.
 // Solo se compila con UNIT_REAL_HW=1.
 #pragma once
 

@@ -2,7 +2,7 @@
 //
 // El token (bridgeToken del dispositivo de PRUEBA) se escribe en el monitor serie y vive solo en RAM:
 // no esta en el codigo ni en el proyecto de Wokwi (que es publico) y se pierde al reiniciar.
-// Logica pura: solo interpreta la linea.
+
 #pragma once
 
 #include <stddef.h>
