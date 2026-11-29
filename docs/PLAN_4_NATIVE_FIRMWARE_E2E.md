@@ -1,0 +1,83 @@
+# Plan 4 — Native firmware harness + cloud bridge pipeline
+
+Working checklist for the end-to-end test plan based on native firmware logic and the simulated Ovenbird Cloud bridge.
+
+## Locked assumptions
+
+- **One native process** with two independent `RadioSim` instances, reusing `firmware/dispositivo1/test/test_e2e_unit`.
+- **In-memory `FakeHttp` first**; no sockets, secrets, or real Ovenbird calls in the early steps.
+- The shared runner lives in a new `firmware/native-e2e/` directory.
+- Production firmware paths stay untouched unless a real defect is found.
+- Backend and frontend are joined only after the firmware chain is stable.
+
+## Boundary map
+
+| Boundary | Implementation |
+| --- | --- |
+| Collar ↔ Unit | Two `RadioSim` instances with explicit frame carrying |
+| Unit ↔ Cloud bridge | Shared `BleSim` used by both `Unit` and `CloudBridge` |
+| Cloud bridge ↔ Cloud | `IHttp`; first `FakeCloud`, later an optional real-cloud adapter |
+
+## Steps
+
+- [ ] **1. Baseline and boundary map**
+  - **Change:** no code. Confirm `make -C firmware/dispositivo1 test` and `make -C firmware/dispositivo2 test` pass.
+  - **Verify:** both suites pass and the boundary map above is accepted.
+
+- [ ] **2. Extract reusable native world**
+  - **Change:** move `World` from `firmware/dispositivo1/test/test_e2e_unit/test_main.cpp` into `firmware/native-e2e/world.{h,cpp}`. Keep `test_e2e_unit` as a thin consumer.
+  - **Verify:** the existing `test_e2e_unit` still passes with unchanged behavior.
+
+- [ ] **3. Add smoke runner**
+  - **Change:** add `firmware/native-e2e/main.cpp` with `--scenario smoke`. Boot collar + unit, run 1 second of simulated time, and print telemetry fix, battery, online state, and BLE ACK facts.
+  - **Verify:** the runner exits 0 and prints deterministic values for `DEV_ID 0x0401`.
+
+- [ ] **4. Attach CloudBridge**
+  - **Change:** instantiate `CloudBridge` with `FakeHttp` and the same `BleSim` used by `Unit`. Tick collar → radio carry → unit → bridge in one loop.
+  - **Verify:** the log shows the bridge enabled and one `/v1/ingest` request. No network or credentials are involved.
+
+- [ ] **5. Telemetry uplink scenario**
+  - **Change:** add `--scenario telemetry_uplink`. Assert `/v1/ingest` contains `location`, `battery_pct`, `collar_online`, `fw_version`, `seq`, and `ts`; `seq` increases and the rate stays at or below one report per second.
+  - **Verify:** the named scenario passes; the evidence line lists path, status, and fields, never a token.
+
+- [ ] **6. Find-me ACK scenario**
+  - **Change:** add `--scenario find_me_acked`. Fake poll returns `{"id":"cmd-7","dps":{"find_me":10}}`. Assert BLE command → LoRa `FIND_ME` → collar buzzer active → real ACK → `POST /v1/bridge/commands/cmd-7/ack` with `ok`.
+  - **Verify:** no `ok` appears before the collar ACK; the final ACK path and body are exact.
+
+- [ ] **7. Failure and idempotency scenarios**
+  - **Change:** add `find_me_no_ack`, `find_me_retry`, `find_me_stop`, and `unsupported_cloud_command`. Cover timeout ACK, retry with one execution, stop command, and error ACK without LoRa send.
+  - **Verify:** all named scenarios pass with a fixed random seed.
+
+- [ ] **8. Contract-checking FakeCloud**
+  - **Change:** replace ad-hoc scripted responses with a small `FakeCloud` that validates method, path, and body for `/v1/ingest`, `/v1/bridge/commands?wait=0`, and `/v1/bridge/commands/{id}/ack`.
+  - **Verify:** a deliberately malformed request fails the harness; all scenarios still pass.
+
+- [ ] **9. Evidence output**
+  - **Change:** add `--evidence <dir>`, writing a compact text/JSON record with scenario, simulated time, frame counts, HTTP calls/statuses, and final collar state.
+  - **Verify:** two runs with the same seed produce identical evidence except for the output path.
+
+- [ ] **10. Make/CI target**
+  - **Change:** add `make -C firmware/native-e2e test`, running all scenarios with `-fsanitize=address,undefined`. Add a Windows `test.ps1` equivalent later if needed.
+  - **Verify:** one command prints every scenario and ends with `TODOS LOS TESTS OK`; no real services are required.
+
+- [ ] **11. Join backend and frontend locally**
+  - **Change:** point a test-only backend SDK adapter at the fake cloud state, start the frontend in `http` mode, and drive Playwright: map marker, live status, find-me `pending → acked`.
+  - **Verify:** browser assertions pass.
+  - **Stop condition:** ask before changing backend production code if SDK injection is not already possible.
+
+- [ ] **12. Real cloud smoke and docs**
+  - **Change:** add a thin native `IHttp` adapter using a runtime bridge token from a dedicated Ovenbird test project. Run only the same scenarios, then revoke the token. Document commands, evidence, and limits: no BLE app, no real LoRa RF, no ESP32 WiFi/TLS glue yet.
+  - **Verify:** cloud history matches the evidence; the token never appears in the repository or logs; the root README explains what is and is not covered.
+
+## Recommended order
+
+Start with **step 2**, then **step 3**. Those are the foundation; steps 4–8 then become small additive scenarios rather than a large rewrite.
+
+## Scope limits
+
+This plan intentionally does **not** claim to test:
+
+- the closed Ovenbird Smart app;
+- real BLE or LoRa RF;
+- the unvalidated ESP32 WiFi/HTTPS glue in `firmware/dispositivo2/src/cloud_http_esp32.cpp`;
+- any behavior that requires real credentials committed to the repository.
