@@ -131,6 +131,14 @@ void DevHost::describe_sent_frame(const uint8_t* frame, size_t len) {
              static_cast<unsigned>(f.command.cmd_id), static_cast<unsigned>(f.command.cmd_code),
              static_cast<unsigned>(f.command.cmd_id), static_cast<unsigned>(f.command.cmd_code));
     say(msg);
+    // Los bytes completos de la trama (hex pegado), para probarla en el collar de otro integrante:
+    // con los bytes separados de a dos (como en la especificacion); sirve pegada despues de "rx" en la consola de un collar/unidad con el mismo DEV_ID.
+    char hex[3 * kMaxFrameLen + 40];
+    size_t n = static_cast<size_t>(snprintf(hex, sizeof(hex), "  trama (hex):"));
+    for (size_t i = 0; i < len && n + 4 < sizeof(hex); ++i) {
+      n += static_cast<size_t>(snprintf(hex + n, sizeof(hex) - n, " %02X", static_cast<unsigned>(frame[i])));
+    }
+    say(hex);
   }
 }
 
