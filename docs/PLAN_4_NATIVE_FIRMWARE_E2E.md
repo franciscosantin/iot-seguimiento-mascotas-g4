@@ -32,9 +32,9 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** added `firmware/native-e2e/main.cpp` with `--scenario smoke`, plus the harness `Makefile` (ASan/UBSan) and `.gitignore`. It boots collar + unit, runs 1 second of simulated time, issues a short `find_me` to exercise the BLE ACK path, and prints one consistent set of facts: fix, coordinates, battery, online state, ACK id/result and collar command count. No Unity and no dependency on the legacy suites.
   - **Verify:** `make -C firmware/native-e2e test` exits 0 with `SMOKE OK` and `dev_id=0x0401`; two consecutive runs produce byte-identical output; an unknown scenario exits 2.
 
-- [ ] **4. Attach CloudBridge**
-  - **Change:** instantiate `CloudBridge` with `FakeHttp` and the same `BleSim` used by `Unit`. Tick collar → radio carry → unit → bridge in one loop.
-  - **Verify:** the log shows the bridge enabled and one `/v1/ingest` request. No network or credentials are involved.
+- [x] **4. Attach CloudBridge**
+  - **Change:** added harness-owned `fake_http.h` (`FakeHttp` + `FakeOut`, no URL, token or sockets). `World` now ticks an optional non-owning `CloudBridge*` after the unit and radio carry, so collar → radio → unit → bridge run in one loop. New `--scenario cloud_bridge_smoke` enables the bridge over the same `BleSim` used by `Unit` and runs 100 ms of simulated time.
+  - **Verify:** output shows `bridge.enabled=1`, exactly one `POST /v1/ingest` (plus one command poll), `reports_ok=1`, `http_failures=0` and the bridge log line. Two runs are byte-identical. No network or credentials involved; `firmware/dispositivo1/` and `firmware/dispositivo2/` remain untouched.
 
 - [ ] **5. Telemetry uplink scenario**
   - **Change:** add `--scenario telemetry_uplink`. Assert `/v1/ingest` contains `location`, `battery_pct`, `collar_online`, `fw_version`, `seq`, and `ts`; `seq` increases and the rate stays at or below one report per second.

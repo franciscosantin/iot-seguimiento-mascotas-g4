@@ -18,6 +18,7 @@
 #include "ble_codec.h"
 #include "ble_sim.h"
 #include "bytes.h"
+#include "cloud_bridge.h"
 #include "collar.h"
 #include "radio_sim.h"
 #include "unit.h"
@@ -33,6 +34,7 @@ struct World {
   BleSim app;
   Collar* collar;
   Unit* unit;
+  CloudBridge* bridge;  // opcional, no propio: se tickea dentro del mismo loop
   GpsReading gps;
   uint8_t battery;
   uint32_t now;

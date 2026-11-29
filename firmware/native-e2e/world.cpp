@@ -6,7 +6,7 @@ namespace ob {
 namespace native_e2e {
 
 World::World()
-    : collar(nullptr), unit(nullptr), battery(77), now(0), collar_to_unit(true),
+    : collar(nullptr), unit(nullptr), bridge(nullptr), battery(77), now(0), collar_to_unit(true),
       unit_to_collar(true), loss_pct(0) {
   gps.has_position = true;
   gps.is_3d = true;
@@ -56,6 +56,7 @@ void World::run(uint32_t ms) {
     carry(&collar_radio, &unit_radio, collar_to_unit);
     unit->tick(now);
     carry(&unit_radio, &collar_radio, unit_to_collar);
+    if (bridge != nullptr) bridge->tick(now);
   }
 }
 

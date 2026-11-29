@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fake_http.h"
 #include "world.h"
 
 using namespace ob;
@@ -66,6 +67,36 @@ void run_smoke() {
   check(w.collar->stats().commands_executed == 1, "comando ejecutado una sola vez");
 }
 
+void run_cloud_bridge_smoke() {
+  srand(2024);
+  World w;
+  FakeHttp http;
+  FakeOut out;
+  CloudBridge bridge(&http, &w.app, &out, 0x1234);
+  bridge.set_unix_time(1762776000);
+  bridge.enable(true);
+  w.bridge = &bridge;
+
+  check(bridge.enabled(), "puente activo");
+  check(w.app.connected(), "celular conectado por el puente");
+
+  w.run(100);
+
+  printf("scenario=cloud_bridge_smoke\n");
+  printf("bridge.enabled=%u\n", bridge.enabled() ? 1u : 0u);
+  printf("http.calls=%u\n", static_cast<unsigned>(http.calls.size()));
+  printf("http.ingest=%u\n", static_cast<unsigned>(http.count("/v1/ingest")));
+  printf("http.poll=%u\n", static_cast<unsigned>(http.count("/v1/bridge/commands")));
+  printf("stats.reports_ok=%u\n", static_cast<unsigned>(bridge.stats().reports_ok));
+  printf("stats.http_failures=%u\n", static_cast<unsigned>(bridge.stats().http_failures));
+
+  check(http.count("/v1/ingest") == 1, "exactamente un /v1/ingest");
+  check(!http.calls.empty() && http.calls[0].method == HttpMethod::Post, "ingest por POST");
+  check(bridge.stats().reports_ok == 1, "reporte aceptado por la nube");
+  check(bridge.stats().http_failures == 0, "sin fallos HTTP");
+  check(out.has("nube: reporte seq="), "log del reporte");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -78,17 +109,22 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
-  if (scenario == nullptr || strcmp(scenario, "smoke") != 0) {
-    fprintf(stderr, "escenario desconocido: %s (disponible: smoke)\n",
+  if (scenario == nullptr ||
+      (strcmp(scenario, "smoke") != 0 && strcmp(scenario, "cloud_bridge_smoke") != 0)) {
+    fprintf(stderr, "escenario desconocido: %s (disponibles: smoke, cloud_bridge_smoke)\n",
             scenario != nullptr ? scenario : "(ninguno)");
     return 2;
   }
 
-  run_smoke();
+  if (strcmp(scenario, "smoke") == 0) {
+    run_smoke();
+  } else {
+    run_cloud_bridge_smoke();
+  }
   if (failures != 0) {
     printf("%d CHECKS FALLIDOS\n", failures);
     return 1;
   }
-  printf("SMOKE OK\n");
+  printf("%s OK\n", strcmp(scenario, "smoke") == 0 ? "SMOKE" : "CLOUD BRIDGE SMOKE");
   return 0;
 }
