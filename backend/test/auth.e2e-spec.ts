@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { PrismaService } from '../src/database/prisma.service.js';
@@ -76,6 +77,14 @@ describe('Autenticación (/api/v1/auth)', () => {
       expect(response.body.code).toBe('EMAIL_ALREADY_EXISTS');
     });
 
+    it('ante dos registros simultáneos del mismo email, crea uno solo', async () => {
+      const responses = await Promise.all([register(), register()]);
+
+      const statuses = responses.map((response) => response.status);
+      expect(statuses.sort((a, b) => a - b)).toEqual([201, 409]);
+      expect(await app.get(PrismaService).user.count()).toBe(1);
+    });
+
     it('responde 400 con errors[] si la contraseña tiene menos de 8 caracteres', async () => {
       const response = await register({ ...ana, password: '1234567' }).expect(
         400,
@@ -124,6 +133,18 @@ describe('Autenticación (/api/v1/auth)', () => {
         tokenType: 'Bearer',
         expiresIn: 3600,
       });
+    });
+
+    it('emite un token que vence a los expiresIn segundos', async () => {
+      const { body: token } = await login({
+        email: ana.email,
+        password: ana.password,
+      }).expect(200);
+
+      const { iat, exp } = app
+        .get(JwtService)
+        .decode<{ iat: number; exp: number }>(token.accessToken);
+      expect(exp - iat).toBe(token.expiresIn);
     });
 
     it('acepta el email con mayúsculas', async () => {

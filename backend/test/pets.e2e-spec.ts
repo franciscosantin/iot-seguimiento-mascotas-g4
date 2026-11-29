@@ -302,6 +302,12 @@ describe('Mascotas (/api/v1/pets)', () => {
       expect(response.body.code).toBe('PET_NOT_FOUND');
     });
 
+    it('responde 404 PET_NOT_FOUND con un id que no es UUID', async () => {
+      const response = await remove(ana.auth, 'abc').expect(404);
+
+      expect(response.body.code).toBe('PET_NOT_FOUND');
+    });
+
     it('al borrar una mascota con collar, el dispositivo queda libre', async () => {
       // El endpoint de vinculación es de Dev B: acá se vincula por el service.
       const pets = app.get(PetsService);
