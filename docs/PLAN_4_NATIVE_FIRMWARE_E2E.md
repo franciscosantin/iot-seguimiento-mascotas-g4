@@ -40,9 +40,9 @@ Working checklist for the end-to-end test plan based on native firmware logic an
   - **Change:** added `--scenario telemetry_uplink` (25 s simulated, stepped 10 ms at a time so the fake can stamp each call). `FakeHttp` records per-call `at_ms` and HTTP status. The scenario checks `location`, `battery_pct`, `collar_online`, `fw_version`, `seq` and `ts` in every body, strictly increasing `seq`, at least 1 s between ingests, and all responses `200`.
   - **Verify:** 4 ingests at 10 / 9140 / 19140 / 20240 ms with `seq` 1762776000…1762776003 and identical field sets; two runs are byte-identical. Evidence lines list path, simulated time, status, `seq`, `ts` and fields; no token exists anywhere in the fake.
 
-- [ ] **6. Find-me ACK scenario**
-  - **Change:** add `--scenario find_me_acked`. Fake poll returns `{"id":"cmd-7","dps":{"find_me":10}}`. Assert BLE command → LoRa `FIND_ME` → collar buzzer active → real ACK → `POST /v1/bridge/commands/cmd-7/ack` with `ok`.
-  - **Verify:** no `ok` appears before the collar ACK; the final ACK path and body are exact.
+- [x] **6. Find-me ACK scenario**
+  - **Change:** added `--scenario find_me_acked` with a three-response script (ingest `{}`, poll `{"id":"cmd-7","dps":{"find_me":10}}`, ack `{}`, then the default `{}`). It checks the BLE command, LoRa execution, active buzzer, real BLE ACK from the unit and the single confirmation POST.
+  - **Verify:** `cmds_executed=1`, `ble.ack_notifies=1`, collar still sounding, `cmds_acked=1`, `ack.path=/v1/bridge/commands/cmd-7/ack`, `ack.body={"result":"ok"}`, `ack.status=200`. `cmds_when_ack_posted=1` proves no optimistic `ok` was sent before the collar ACK. Two runs are byte-identical.
 
 - [ ] **7. Failure and idempotency scenarios**
   - **Change:** add `find_me_no_ack`, `find_me_retry`, `find_me_stop`, and `unsupported_cloud_command`. Cover timeout ACK, retry with one execution, stop command, and error ACK without LoRa send.

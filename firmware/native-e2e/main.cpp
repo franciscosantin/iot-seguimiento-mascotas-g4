@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include <string>
+#include <utility>
 
 #include "fake_http.h"
 #include "world.h"
@@ -167,6 +168,71 @@ void run_telemetry_uplink() {
   check(bridge.stats().reports_ok == n, "todos los reportes aceptados");
 }
 
+void run_find_me_acked() {
+  srand(2024);
+  World w;
+  FakeHttp http;
+  FakeOut out;
+  CloudBridge bridge(&http, &w.app, &out, 0x1234);
+  bridge.set_unix_time(1762776000);
+  bridge.enable(true);
+  w.bridge = &bridge;
+
+  // Orden de pedidos: ingest, poll (trae el comando), ack. Luego vuelve el 200 por defecto.
+  http.sticky = false;
+  http.script.push_back(std::make_pair(200, std::string("{}")));
+  http.script.push_back(
+      std::make_pair(200, std::string("{\"id\":\"cmd-7\",\"dps\":{\"find_me\":10}}")));
+  http.script.push_back(std::make_pair(200, std::string("{}")));
+
+  uint32_t cmds_when_ack_posted = 0;
+  size_t seen_ack_calls = 0;
+  for (uint32_t t = 0; t < 300; t += 10) {
+    w.run(10);
+    const size_t acks = http.count("/v1/bridge/commands/");
+    if (acks > seen_ack_calls) {
+      cmds_when_ack_posted = w.collar->stats().commands_executed;
+      seen_ack_calls = acks;
+    }
+  }
+
+  const char* kAckPrefix = "/v1/bridge/commands/";
+  const HttpCall* ack = nullptr;
+  for (size_t i = 0; i < http.calls.size(); ++i) {
+    if (http.calls[i].path.compare(0, strlen(kAckPrefix), kAckPrefix) == 0) {
+      ack = &http.calls[i];
+      break;
+    }
+  }
+
+  printf("scenario=find_me_acked\n");
+  printf("cmds_executed=%u\n", static_cast<unsigned>(w.collar->stats().commands_executed));
+  printf("ble.ack_notifies=%u\n", static_cast<unsigned>(w.app.ack_notifies()));
+  printf("collar.find_me.active=%u\n", w.collar->find_me().active() ? 1u : 0u);
+  printf("stats.cmds_received=%u\n", static_cast<unsigned>(bridge.stats().cmds_received));
+  printf("stats.cmds_acked=%u\n", static_cast<unsigned>(bridge.stats().cmds_acked));
+  if (ack != nullptr) {
+    printf("ack.path=%s\n", ack->path.c_str());
+    printf("ack.body=%s\n", ack->body.c_str());
+    printf("ack.status=%d\n", ack->status);
+    printf("cmds_when_ack_posted=%u\n", static_cast<unsigned>(cmds_when_ack_posted));
+  }
+
+  check(bridge.stats().cmds_received == 1, "un comando recibido de la nube");
+  check(w.collar->stats().commands_executed == 1, "FIND_ME llego por LoRa y se ejecuto");
+  check(w.collar->find_me().active(), "el collar suena");
+  check(w.app.ack_notifies() >= 1, "ACK BLE real de la unidad");
+  check(seen_ack_calls == 1, "un solo POST de confirmacion");
+  check(ack != nullptr, "POST de confirmacion presente");
+  if (ack != nullptr) {
+    check(ack->path == "/v1/bridge/commands/cmd-7/ack", "path exacto del ACK");
+    check(ack->body == "{\"result\":\"ok\"}", "body exacto del ACK");
+    check(ack->status == 200, "ACK aceptado por la nube");
+    check(cmds_when_ack_posted >= 1, "no se confirma ok antes del ACK del collar");
+  }
+  check(bridge.stats().cmds_acked == 1, "comando confirmado en la nube");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -188,6 +254,7 @@ int main(int argc, char** argv) {
       {"smoke", run_smoke, "SMOKE"},
       {"cloud_bridge_smoke", run_cloud_bridge_smoke, "CLOUD BRIDGE SMOKE"},
       {"telemetry_uplink", run_telemetry_uplink, "TELEMETRY UPLINK"},
+      {"find_me_acked", run_find_me_acked, "FIND ME ACKED"},
   };
   const Scenario* chosen = nullptr;
   for (size_t i = 0; i < sizeof(scenarios) / sizeof(scenarios[0]); ++i) {
@@ -195,7 +262,8 @@ int main(int argc, char** argv) {
   }
   if (chosen == nullptr) {
     fprintf(stderr,
-            "escenario desconocido: %s (disponibles: smoke, cloud_bridge_smoke, telemetry_uplink)\n",
+            "escenario desconocido: %s (disponibles: smoke, cloud_bridge_smoke, "
+            "telemetry_uplink, find_me_acked)\n",
             scenario != nullptr ? scenario : "(ninguno)");
     return 2;
   }

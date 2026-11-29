@@ -37,6 +37,7 @@ test: $(BIN)
 	@./$(BIN) --scenario smoke
 	@./$(BIN) --scenario cloud_bridge_smoke
 	@./$(BIN) --scenario telemetry_uplink
+	@./$(BIN) --scenario find_me_acked
 
 run: $(BIN)
 	@./$(BIN) --scenario $(SCENARIO)
