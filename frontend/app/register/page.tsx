@@ -15,6 +15,7 @@ const initialValues: RegisterValues = {
   name: "",
   email: "",
   password: "",
+  confirmPassword: "",
   phone: "",
 };
 
@@ -99,6 +100,24 @@ export default function RegisterPage() {
                 />
                 {errors.password && touched.password ? (
                   <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.password}</p>
+                ) : null}
+              </div>
+
+              <div>
+                <label htmlFor="confirmPassword" className="text-sm font-medium">
+                  Repetir contraseña
+                </label>
+                <Field
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  autoComplete="new-password"
+                  className="mt-1 w-full rounded-lg border border-black/[.12] bg-white px-3 py-2 text-sm outline-none focus:border-black dark:border-white/[.2] dark:bg-black dark:focus:border-white"
+                />
+                {errors.confirmPassword && touched.confirmPassword ? (
+                  <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+                    {errors.confirmPassword}
+                  </p>
                 ) : null}
               </div>
 

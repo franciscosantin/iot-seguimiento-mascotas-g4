@@ -7,7 +7,7 @@ import {
   parseCalendarDate,
   toWireDateInput,
 } from "@/lib/domain/calendar-date";
-import { formatBirthDate, formatDate } from "@/lib/presentation/pet-labels";
+import { formatBirthDate, formatDate, formatDateTime } from "@/lib/presentation/pet-labels";
 
 test("calendar dates accept both UI and wire formats", () => {
   assert.equal(
@@ -35,6 +35,28 @@ test("calendar dates format without a timezone shift", () => {
   assert.equal(formatCalendarDate(null), "");
   assert.equal(formatBirthDate(parseCalendarDate("01/02/2021")), "01/02/2021");
   assert.equal(formatDate(null), "—");
+});
+
+test("telemetry timestamps use the local zone and show its offset", () => {
+  const instant = new Date("2026-11-27T12:34:56Z");
+  const localOptions: Intl.DateTimeFormatOptions = {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  };
+  const zone = new Intl.DateTimeFormat("es-AR", { timeZoneName: "short" })
+    .formatToParts(instant)
+    .find((part) => part.type === "timeZoneName")?.value;
+  const offset = new Intl.DateTimeFormat("es-AR", { timeZoneName: "shortOffset" })
+    .formatToParts(instant)
+    .find((part) => part.type === "timeZoneName")?.value;
+  const formatted = formatDateTime(instant);
+
+  assert.ok(formatted.includes(new Intl.DateTimeFormat("es-AR", localOptions).format(instant)));
+  assert.ok(zone && formatted.includes(zone));
+  assert.ok(offset && formatted.includes(offset));
+  assert.equal(formatDateTime(null), "—");
 });
 
 test("UI dates convert back to the yyyy-mm-dd wire format", () => {

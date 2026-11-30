@@ -88,6 +88,12 @@ export function MapPanel() {
 
   const linked =
     pets.data?.pages.flatMap((page) => page.data).filter((pet) => pet.deviceId) ?? [];
+  // The SDK caches the embed token (scoped to these devices) in its provider.
+  // Remount it when the linked set changes so the token and device list are fresh.
+  const linkedKey = linked
+    .map((pet) => pet.deviceId)
+    .sort()
+    .join(",");
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-10">
@@ -137,7 +143,7 @@ export function MapPanel() {
               </button>
             </div>
           ) : (
-            <TelemetryProvider key={attempt} getToken={getToken}>
+            <TelemetryProvider key={`${attempt}:${linkedKey}`} getToken={getToken}>
               <MapContent pets={linked} selectedId={selectedId} onSelect={setSelectedId} />
             </TelemetryProvider>
           )}

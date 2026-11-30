@@ -70,7 +70,7 @@ const ovenbirdMock = {
     }),
   },
   devices: {
-    list: async () => ({ items: [device] }),
+    list: async () => ({ items: [{ ...device, createdAt: new Date() }] }),
     get: async (requestedId) => {
       if (requestedId !== deviceId) throw notFound();
       return device;

@@ -52,6 +52,23 @@ execFileSync("npm", ["exec", "--", "prisma", "migrate", "deploy"], {
   stdio: "inherit",
 });
 
+// The pairing flow uses a fixed test code and a single simulated collar.
+run("docker", [
+  "compose",
+  "-f",
+  "backend/docker-compose.yml",
+  "exec",
+  "-T",
+  "db-test",
+  "psql",
+  "-U",
+  "pets",
+  "-d",
+  "pets_test",
+  "-c",
+  "TRUNCATE pairing_codes; UPDATE pets SET device_id = NULL;",
+]);
+
 run("make", ["-C", "firmware/native-e2e", "build/native-e2e"]);
 mkdirSync(EVIDENCE_DIR, { recursive: true });
 run("firmware/native-e2e/build/native-e2e", [

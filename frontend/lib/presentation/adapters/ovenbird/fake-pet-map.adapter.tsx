@@ -1,7 +1,7 @@
 "use client";
 
 import type { DeviceStatus } from "@/lib/domain/entities";
-import { formatDate } from "@/lib/presentation/pet-labels";
+import { LocalDateTime } from "@/lib/presentation/local-date-time";
 import type {
   DeviceStatusCard as DeviceStatusCardPort,
   PetMap as PetMapPort,
@@ -91,7 +91,7 @@ export const DeviceStatusCard: DeviceStatusCardPort = ({ deviceId }) => {
         Batería: {status.batteryPct === null ? "Sin datos" : `${status.batteryPct}%`}
       </span>
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        Último reporte: {formatDate(status.lastSeenAt)}
+        Último reporte: <LocalDateTime date={status.lastSeenAt} />
       </p>
     </div>
   );
