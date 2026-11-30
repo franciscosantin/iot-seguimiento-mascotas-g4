@@ -11,6 +11,26 @@ import { createCapabilitiesUseCases } from "@/lib/domain/use-cases/capabilities"
 import { createDeviceUseCases } from "@/lib/domain/use-cases/devices";
 import { createEmbedTokenUseCases } from "@/lib/domain/use-cases/embed-token";
 import { createPetUseCases } from "@/lib/domain/use-cases/pets";
+import { registerSchema } from "@/lib/presentation/validation/auth";
+
+test("registration requires a matching password confirmation", () => {
+  const values = {
+    name: "Ana",
+    email: "ana@example.com",
+    password: "secreto123",
+    confirmPassword: "otro-secreto",
+    phone: "",
+  };
+  const result = registerSchema.safeParse(values);
+  assert.equal(result.success, false);
+  if (!result.success) {
+    assert.equal(
+      result.error.issues.find((issue) => issue.path[0] === "confirmPassword")?.message,
+      "Las contraseñas no coinciden",
+    );
+  }
+  assert.equal(registerSchema.safeParse({ ...values, confirmPassword: values.password }).success, true);
+});
 
 test("critical flow: login → pets → pairing → map → variant gate", async () => {
   const auth = createAuthUseCases(new FakeAuthRepository());

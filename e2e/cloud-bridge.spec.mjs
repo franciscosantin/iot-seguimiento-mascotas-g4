@@ -16,7 +16,8 @@ test("native evidence drives the map, live status and find-me ACK in HTTP mode",
   await page.goto("/register");
   await page.getByLabel("Nombre").fill("E2E Ana");
   await page.getByLabel("Correo electrónico").fill(email);
-  await page.getByLabel("Contraseña").fill(password);
+  await page.getByLabel("Contraseña", { exact: true }).fill(password);
+  await page.getByLabel("Repetir contraseña").fill(password);
   await page.getByRole("button", { name: "Crear cuenta" }).click();
   await expect(page).toHaveURL(/\/dashboard\/?$/);
 
@@ -48,6 +49,15 @@ test("native evidence drives the map, live status and find-me ACK in HTTP mode",
   await expect(page.locator(".ob-battery")).toContainText(
     String(evidence.batteryPct),
   );
+  await expect(
+    page.getByText(/Último reporte:.*ART \(GMT-3\)/),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Mis mascotas" }).click();
+  await page.getByRole("link", { name: "Mapa" }).click();
+  await expect(
+    page.getByText(/Último reporte:.*ART \(GMT-3\)/),
+  ).toBeVisible();
 
   await page.goto(`/dashboard/pets/${pet.id}`);
   await expect(page.getByRole("heading", { name: "Buscar mascota" })).toBeVisible();

@@ -8,7 +8,7 @@ import {
   useDeviceStatus,
 } from "@ovenbird/react";
 import { deviceStatusErrorMessage } from "@/lib/presentation/error-message";
-import { formatDate } from "@/lib/presentation/pet-labels";
+import { LocalDateTime } from "@/lib/presentation/local-date-time";
 import type {
   DeviceStatusCard as DeviceStatusCardPort,
   PetMap as PetMapPort,
@@ -58,7 +58,7 @@ export const DeviceStatusCard: DeviceStatusCardPort = ({ deviceId }) => {
       />
       <BatteryIndicator pct={typeof battery === "number" ? battery : null} />
       <p className="text-sm text-zinc-600 dark:text-zinc-400">
-        Último reporte: {formatDate(lastSeenAt)}
+        Último reporte: <LocalDateTime date={lastSeenAt} />
       </p>
     </div>
   );
