@@ -33,13 +33,13 @@ test("native evidence drives the map, live status and find-me ACK in HTTP mode",
   expect(petResponse.status()).toBe(201);
   const pet = await petResponse.json();
 
-  const linkResponse = await page.request.put(
-    `/api/v1/pets/${pet.id}/device`,
-    { data: { deviceId: evidence.deviceId } },
-  );
-  expect(linkResponse.status()).toBe(200);
+  await page.goto(`/dashboard/pets/${pet.id}`);
+  await page.getByRole("button", { name: "Generar código" }).click();
+  await expect(page.getByRole("button", { name: "Vincular" })).toBeVisible();
+  await page.getByRole("button", { name: "Vincular" }).click();
+  await expect(page.getByText("Esta mascota tiene un collar vinculado.")).toBeVisible();
 
-  await page.goto("/dashboard/mapa");
+  await page.getByRole("link", { name: "Mapa", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Mapa en vivo" })).toBeVisible();
   await page.getByRole("button", { name: petName, exact: true }).click();
   await expect(

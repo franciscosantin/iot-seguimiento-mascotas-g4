@@ -37,8 +37,8 @@ export function useLinkDevice(petId: string, onLinked?: () => void) {
     onSuccess: (pet) => {
       onLinked?.();
       queryClient.setQueryData(petKey(petId), pet);
-      queryClient.invalidateQueries({ queryKey: PETS_LIST_KEY });
-      queryClient.invalidateQueries({ queryKey: DEVICES_KEY });
+      queryClient.invalidateQueries({ queryKey: PETS_LIST_KEY, refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: DEVICES_KEY, refetchType: "all" });
     },
   });
 }
@@ -50,9 +50,9 @@ export function useUnlinkDevice(petId: string) {
   return useMutation({
     mutationFn: () => devices.unlink(petId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: petKey(petId) });
-      queryClient.invalidateQueries({ queryKey: PETS_LIST_KEY });
-      queryClient.invalidateQueries({ queryKey: DEVICES_KEY });
+      queryClient.invalidateQueries({ queryKey: petKey(petId), refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: PETS_LIST_KEY, refetchType: "all" });
+      queryClient.invalidateQueries({ queryKey: DEVICES_KEY, refetchType: "all" });
     },
   });
 }
